@@ -1267,7 +1267,7 @@ function buildCity() {
     });
     world.add(im); city.meshes.push(im);
   });
-  city.landmarks = city.objs.filter(o => o.k.landmark);
+  city.landmarks = city.objs.filter(o => o.k.landmark); city.gone = []; city.pops = [];
   city.cars = city.movers.filter(o => o.mov.t === 'drive'); city.cars.forEach((o, k) => { o.uid = k; });
   const grp = new Map(); city.movers.forEach(o => { if (o.mov.t !== 'walk') return; const k = o.mov.x0 + ',' + o.mov.z0; (grp.get(k) || grp.set(k, []).get(k)).push(o); o.mov.grp = grp.get(k); });
   city.ground = makeGround(lay); world.add(city.ground);
@@ -1751,7 +1751,7 @@ function grow(e, s, label, cat) {
   if (tier > B.tier) { B.tier = tier; levelUp(); }
 }
 function eatObj(e, o) {
-  o.alive = false; hideInst(o);
+  o.alive = false; hideInst(o); if (!o.k.landmark) city.gone.push(o);   // remembered, so the city can grow it back later
   const k = o.k, m = new THREE.Mesh(k.geo, MAT); m.castShadow = !LITE && e.isPlayer; m.scale.setScalar(o.sc);
   stick(e, m, o.s, k.label, k.cat, new THREE.Vector3(o.x, o.y || 0, o.z), _wq.setFromAxisAngle(UPV, o.ry).clone(), k.h * o.sc, o.s >= .5);
   grow(e, o.s, k.label, k.cat);
@@ -2158,9 +2158,43 @@ function update(dt) {
   if (B.fever > 0) { B.fever -= dt; const p = .35 + .25 * Math.sin(G.clock * 14); B.mat.emissive.setRGB(p, p * .45, p * .7); if (B.fever <= 0) endFever(); }
   B.dashCd = Math.max(0, B.dashCd - dt);
   city.debris = city.debris.filter(d => !d.dead); settleFloaters(dt); updateFx(dt);
-  moveCity(dt);
+  moveCity(dt); if (playing) regrow(dt); popIn(dt);
   B.lastDrop += dt;
   G.shake = Math.max(0, G.shake - dt); G.punch = Math.max(0, G.punch - dt);
+}
+/* late game: the city grows back. Once you are big, things that were eaten (by you or a rival) come back one by one,
+   out of sight and well away from you, the biggest ones you could still swallow first, so a big ball always has
+   something left to roll into. Landmarks never come back. */
+const REGROW_FROM = 10;                                  // metres: before this the city is still full anyway
+function regrow(dt) {
+  const m = B.rT * M_PER_R, gone = city.gone; if (m < REGROW_FROM || !gone.length) { G.regrowAcc = 0; return; }
+  G.regrowAcc = (G.regrowAcc || 0) + dt * Math.min(8, 1.5 + (m - REGROW_FROM) * .3);   // per second: 1.5 at 10 m, about 7 at 28 m
+  const far = 9 + B.r * 3, cap = B.r * EAT * .95;
+  for (let tries = 0; G.regrowAcc >= 1 && tries < 10; tries++) {
+    let best = -1, bs = -1;
+    for (let k = 0; k < 8; k++) {                       // look at a handful of eaten things, keep the most worthwhile one that is out of sight
+      const i = Math.random() * gone.length | 0, o = gone[i]; if (o.s > cap) continue;
+      const wx = o.mov && o.mov.t === 'walk' ? o.mov.x0 + o.mov.w / 2 : o.x, wz = o.mov && o.mov.t === 'walk' ? o.mov.z0 + o.mov.d / 2 : o.z;
+      if (Math.hypot(wx - B.x, wz - B.z) < far || _fr.containsPoint(_v.set(wx, o.k.h * o.sc * .5, wz))) continue;
+      if (rivals.some(rv => rv.alive && Math.hypot(rv.x - wx, rv.z - wz) < rv.r + o.s + 1)) continue;
+      const sc = o.s + Math.random() * .3; if (sc > bs) { bs = sc; best = i; }
+    }
+    if (best < 0) break;
+    const o = gone[best]; gone[best] = gone[gone.length - 1]; gone.pop(); G.regrowAcc -= 1;
+    if (o.mov && o.mov.t === 'walk') { o.x = o.mov.x0 + rnd(.3, o.mov.w - .3); o.z = o.mov.z0 + rnd(.3, o.mov.d - .3); o.mov.vx = o.mov.vz = 0; }
+    o.alive = true; o.tilt = 0; o.y = 0; o.sc0 = o.sc; o.popT = 0; o.sc = o.sc0 * .05; setInst(o); city.pops.push(o);
+  }
+  G.regrowAcc = Math.min(G.regrowAcc, 3);
+}
+// a regrown thing pops up out of the ground with a little bounce
+function popIn(dt) {
+  const pops = city.pops; if (!pops || !pops.length) return;
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const o = pops[i]; o.popT += dt; const t = Math.min(1, o.popT / .5);
+    if (!o.alive) { o.sc = o.sc0; pops.splice(i, 1); continue; }
+    o.sc = o.sc0 * (t >= 1 ? 1 : Math.max(.05, 1 + 1.6 * Math.pow(t - 1, 3) + .6 * Math.pow(t - 1, 2)));
+    setInst(o); if (t >= 1) { o.sc = o.sc0; pops.splice(i, 1); }
+  }
 }
 function moveCity(dt) {
   for (const o of city.movers) {
