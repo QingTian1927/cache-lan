@@ -534,12 +534,116 @@ kind('bin', 'Thùng rác', 'đồ lặt vặt', .15, .34, () => [Rb(.24, .28, .2
 kind('mailbox', 'Hòm thư', 'đồ lặt vặt', .12, .5, () => [Cyl(.025, .3, 0, .15, 0, P.dark, 8), Rb(.16, .14, .22, 0, .37, 0, P.blue, .04), Rb(.165, .02, .1, 0, .35, .06, P.white, .008), Rb(.17, .03, .23, 0, .45, 0, '#1d64e6', .03)]);
 kind('lamp', 'Cột đèn', 'đồ lặt vặt', .12, 1.4, () => [Rb(.12, .06, .12, 0, .03, 0, P.grey, .02), Cyl(.03, 1.3, 0, .68, 0, P.grey, 8, 0, 0, .042), Rb(.34, .06, .12, .12, 1.32, 0, P.grey, .03), Rb(.2, .02, .08, .17, 1.285, 0, '#fff3c4', .01)]);
 kind('tlight', 'Đèn giao thông', 'đồ lặt vặt', .12, 1.3, () => [Rb(.12, .06, .12, 0, .03, 0, P.grey, .02), Cyl(.03, 1.05, 0, .55, 0, P.grey, 8), Rb(.14, .38, .14, 0, 1.15, 0, P.tire, .04), Ball(.04, .04, .02, 0, 1.27, .07, '#ff5a5f'), Ball(.04, .04, .02, 0, 1.15, .07, '#ffc531'), Ball(.04, .04, .02, 0, 1.03, .07, '#3ddc84')]);
-kind('cat', 'Mèo', 'thú cưng', .14, .26, () => [Ball(.12, .085, .08, 0, .1, 0, '#ffb52e'), Ball(.07, .065, .065, .11, .19, 0, '#ffb52e'), Co(.025, .05, .12, .26, .03, '#ffb52e', 4), Co(.025, .05, .12, .26, -.03, '#ffb52e', 4), Cyl(.015, .16, -.13, .17, 0, '#ffb52e', 6, 0, -.6), Ball(.01, .01, .01, .17, .2, .025, P.ink), Ball(.01, .01, .01, .17, .2, -.025, P.ink)]);
+kind('cat', 'Mèo', 'thú cưng', .14, .26, () => [Ball(.12, .085, .08, 0, .1, 0, '#ffb52e'), Ball(.07, .065, .065, .11, .19, 0, '#ffb52e'), Co(.025, .05, .12, .26, .03, '#ffb52e', 4), Co(.025, .05, .12, .26, -.03, '#ffb52e', 4), Cyl(.016, .16, -.15, .16, 0, '#ffb52e', 6, 0, .55), Ball(.01, .01, .01, .17, .2, .025, P.ink), Ball(.01, .01, .01, .17, .2, -.025, P.ink)]);
 kind('dog', 'Cún', 'thú cưng', .18, .34, () => [Ball(.15, .1, .09, 0, .17, 0, P.white), Ball(.08, .075, .075, .15, .27, 0, P.white), Ball(.03, .05, .02, .15, .26, .07, '#c98b62'), Ball(.03, .05, .02, .15, .26, -.07, '#c98b62'), Cyl(.03, .1, .1, .05, .05, P.white, 6), Cyl(.03, .1, -.1, .05, .05, P.white, 6), Cyl(.03, .1, .1, .05, -.05, P.white, 6), Cyl(.03, .1, -.1, .05, -.05, P.white, 6), Ball(.025, .025, .025, .23, .27, 0, P.ink), Cyl(.015, .1, -.16, .22, 0, P.white, 6, 0, .7)]);
 const personKit = (shirt, skin, hair, pants = P.dark) => () => [Cyl(.035, .2, 0, .1, .045, pants, 8), Cyl(.035, .2, 0, .1, -.045, pants, 8), Rb(.06, .03, .05, .02, .015, .045, P.tire, .012), Rb(.06, .03, .05, .02, .015, -.045, P.tire, .012), Rb(.13, .21, .17, 0, .3, 0, shirt, .05), Ball(.07, .075, .07, 0, .47, 0, skin), Ball(.075, .045, .075, -.01, .52, 0, hair), Cyl(.025, .17, 0, .31, .1, shirt, 6, .25), Cyl(.025, .17, 0, .31, -.1, shirt, 6, -.25), Ball(.022, .022, .022, 0, .22, .12, skin), Ball(.022, .022, .022, 0, .22, -.12, skin)];
 kind('personP', 'Bạn áo hồng', 'bạn đi ké', .16, .56, personKit(P.pink, P.skin, P.hair));
 kind('personB', 'Bạn áo xanh', 'bạn đi ké', .16, .56, personKit('#32beff', P.skin2, P.hair, '#3a4a6a'));
 kind('personY', 'Bạn áo vàng', 'bạn đi ké', .16, .56, personKit(P.yellow, P.skin, '#7a4a2a', '#6a5a8a'));
+// more people: a few everyday ones, and some meme-ish characters (all made up, nobody in particular)
+const VOICE = {
+  memeMilkTea: ['Đừng làm đổ trân châu của tui!', 'Full topping đó nha!'], memeTiktok: ['Đang quay trend mà!', 'Cho lên xu hướng với!'], memeSleepy: ['Cho ngủ thêm 5 phút…', 'Zzz…'],
+  memeShopping: ['Chốt đơn! Chốt đơn!', 'Freeship cho bạn nè!'], grandma: ['Cháu ơi chậm thôi!', 'Bà đi chợ mà!'],
+  catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Vừa sống vừa… meo!'],
+  memeUncle: ['Uống trà đá không cháu?', 'Từ từ, bụng chú to lắm!'], memeDino: ['Graooo!', 'Khủng long cũng biết sợ!'], memeBanana: ['Chuối chưa chín đâu!', 'Đừng bóc tớ!'],
+  memeSelfie: ['Khoan, cho chụp cái đã!', 'Góc này lên hình đẹp!'], memeGym: ['Tay to không sợ!', 'Để anh nâng thử xem!'], memeDeadline: ['Deadline dí sát rồi!', 'Sếp ơi em làm xong rồi!'], memeDab: ['Dab cái nhẹ!', 'Né đẹp chưa?'],
+  dog: ['Gâu gâu!'], dogBlack: ['Gâu gâu!', 'Grừ…'], dogSpot: ['Gâu!'], dogCorgi: ['Gâu gâu!', 'Chân ngắn chạy không kịp!'], cat: ['Meo~', 'Méo!'], catBlack: ['Meo~'], catGrey: ['Méo!'],
+  chicken: ['Ò ó o!', 'Cục ta cục tác!'], chick: ['Chiếp chiếp!'], pigeon: ['Gù gù~'], rabbit: ['Thỏ chạy đây!'], pig: ['Ụt ịt!'], goat: ['Beee~'], cow: ['Bòooo~'], buffalo: ['Ummmo~', 'Trâu chậm thôi mà!']
+};
+const legs4 = (L, W, h, r, c, y0 = 0) => [[L, W], [L, -W], [-L, W], [-L, -W]].map(([x, z]) => Cyl(r, h, x, y0 + h / 2, z, c, 6));   // four legs for animals
+const facing = (x, y, z, r, c) => Cyl(.002, r * 2.2, x, y, z, c, 6, 0, -Math.PI / 2, r);   // a little cone pointing forward (+x): snouts, beaks
+kind('personG', 'Bạn áo xanh lá', 'bạn đi ké', .16, .56, personKit('#2fb874', P.skin, P.hair, '#3a4a6a'));
+kind('personR', 'Bạn áo đỏ', 'bạn đi ké', .16, .56, personKit(P.red, P.skin2, '#2b2438', '#4a4f5c'));
+kind('personNon', 'Cô đội nón lá', 'bạn đi ké', .16, .62, () => [...personKit(P.white, P.skin, P.hair, '#f3e2c7')(), Co(.14, .1, 0, .575, 0, '#f1e3c4', 12), Cyl(.003, .1, .05, .5, 0, '#c98b62', 4, 0, .5)]);
+kind('personOld', 'Ông cụ tập thể dục', 'bạn đi ké', .16, .56, () => [...personKit('#ffffff', '#e8b996', '#d9d9e0', '#8a5a3a')(), Rb(.1, .008, .016, .07, .5, 0, P.ink, .004)]);
+kind('memeUncle', 'Chú ba lỗ bụng bia', 'hội meme', .18, .56, () => [
+  Cyl(.034, .18, 0, .09, .05, P.skin, 8), Cyl(.034, .18, 0, .09, -.05, P.skin, 8), Rb(.075, .02, .06, .02, .01, .05, '#2f7bff', .008), Rb(.075, .02, .06, .02, .01, -.05, '#2f7bff', .008),
+  Rb(.15, .09, .19, 0, .22, 0, '#3a6ad4', .03), Ball(.13, .13, .13, .03, .32, 0, P.white), Ball(.06, .05, .09, .12, .29, 0, P.skin),
+  Cyl(.03, .17, 0, .33, .13, P.skin, 6, .3), Cyl(.03, .17, 0, .33, -.13, P.skin, 6, -.3), Cyl(.022, .07, .03, .23, .16, '#ffc531', 8),
+  Ball(.072, .075, .072, 0, .5, 0, P.skin), Ball(.075, .03, .075, -.015, .495, 0, '#3a2a22'), Rb(.016, .012, .07, .07, .475, 0, '#3a2a22', .004)]);
+kind('memeDino', 'Bạn mặc đồ khủng long', 'hội meme', .2, .66, () => [
+  Cyl(.05, .14, 0, .07, .065, '#4cc25e', 8), Cyl(.05, .14, 0, .07, -.065, '#4cc25e', 8), Ball(.13, .17, .12, 0, .3, 0, '#4cc25e'), Ball(.07, .13, .09, .07, .29, 0, '#c9f2a8'),
+  Cyl(.07, .26, -.18, .2, 0, '#4cc25e', 8, 0, 1.15, .015), Cyl(.016, .07, .12, .37, .07, '#4cc25e', 6, 0, -1.2), Cyl(.016, .07, .12, .37, -.07, '#4cc25e', 6, 0, -1.2),
+  Ball(.13, .085, .09, .08, .54, 0, '#4cc25e'), Rb(.1, .014, .14, .15, .5, 0, P.white, .005), Ball(.024, .024, .024, .1, .6, .055, P.white), Ball(.024, .024, .024, .1, .6, -.055, P.white),
+  Ball(.012, .012, .012, .12, .605, .058, P.ink), Ball(.012, .012, .012, .12, .605, -.058, P.ink), ...[-.06, 0, .06].map(x => Co(.025, .05, x - .03, .64, 0, '#2f9a44', 4))]);
+kind('memeBanana', 'Bạn mặc đồ quả chuối', 'hội meme', .16, .66, () => [
+  Cyl(.03, .14, 0, .07, .045, P.dark, 8), Cyl(.03, .14, 0, .07, -.045, P.dark, 8), Ball(.1, .15, .1, 0, .24, 0, '#ffd23f'), Ball(.092, .14, .092, .025, .39, 0, '#ffd23f'), Ball(.065, .09, .065, .055, .53, 0, '#ffd23f'),
+  Cyl(.016, .07, .08, .63, 0, '#7a5a2a', 6, 0, -.5), Ball(.02, .06, .055, .105, .4, 0, P.skin), Ball(.008, .008, .008, .122, .415, .022, P.ink), Ball(.008, .008, .008, .122, .415, -.022, P.ink),
+  Cyl(.022, .15, .01, .33, .1, '#ffd23f', 6, .5), Cyl(.022, .15, .01, .33, -.1, '#ffd23f', 6, -.5), Ball(.03, .06, .03, -.02, .16, 0, '#e0b020')]);
+kind('memeSelfie', 'Thánh sống ảo', 'hội meme', .16, .7, () => [...personKit('#ff7aa8', P.skin, '#2b2438', P.white)(), Rb(.02, .026, .13, .068, .48, 0, P.ink, .006),
+  Cyl(.008, .34, .06, .44, .2, P.grey, 6, -.45), Rb(.012, .08, .045, .09, .6, .27, P.ink, .005)]);
+kind('memeGym', 'Anh gym tay to', 'hội meme', .19, .58, () => [Cyl(.04, .2, 0, .1, .05, '#3a4a6a', 8), Cyl(.04, .2, 0, .1, -.05, '#3a4a6a', 8), Rb(.06, .03, .05, .02, .015, .05, P.white, .012), Rb(.06, .03, .05, .02, .015, -.05, P.white, .012),
+  Rb(.15, .22, .26, 0, .32, 0, P.ink, .06), Ball(.06, .045, .08, .07, .38, 0, P.skin2), Ball(.055, .1, .055, 0, .33, .17, P.skin2), Ball(.055, .1, .055, 0, .33, -.17, P.skin2), Ball(.05, .05, .05, 0, .46, .15, P.skin2), Ball(.05, .05, .05, 0, .46, -.15, P.skin2),
+  Cyl(.025, .08, .03, .22, .19, '#ff8a3d', 8), Ball(.068, .07, .068, 0, .52, 0, P.skin2), Ball(.07, .03, .07, -.01, .57, 0, P.ink)]);
+kind('memeDeadline', 'Dân văn phòng chạy deadline', 'hội meme', .17, .56, () => [...personKit(P.white, P.skin, P.hair, '#3a4a6a')(), Rb(.012, .13, .03, .068, .32, 0, P.red, .004),
+  Rb(.16, .012, .12, .12, .28, 0, '#8c93a3', .004), Rb(.012, .1, .12, .065, .33, 0, '#22b8cf', .004), Ball(.012, .02, .012, .06, .52, .065, '#a9d8ff')]);
+kind('memeDab', 'Bạn đang dab', 'hội meme', .17, .6, () => [Cyl(.035, .2, 0, .1, .045, P.dark, 8), Cyl(.035, .2, 0, .1, -.045, P.dark, 8), Rb(.06, .03, .05, .02, .015, .045, P.tire, .012), Rb(.06, .03, .05, .02, .015, -.045, P.tire, .012),
+  Rb(.13, .21, .17, 0, .3, 0, '#b58cff', .05), Ball(.07, .075, .07, .02, .45, .03, P.skin), Ball(.075, .045, .075, .01, .5, .03, P.hair), Rb(.012, .04, .08, .09, .47, .03, '#ff5a5f', .006),
+  Cyl(.025, .22, .02, .5, .19, '#b58cff', 6, -.95), Cyl(.025, .16, .06, .44, .05, '#b58cff', 6, -1.45), Ball(.022, .022, .022, .03, .58, .27, P.skin)]);
+
+// women: a shared kit (skirt or trousers, long hair, ponytail or bun), then a few everyday looks and some meme-ish ones of our own
+const girlKit = ({top, skirt = null, pants = '#3a4a6a', skin = P.skin, hair = P.hair, style = 'long', shoes = P.tire}) => [
+  ...(skirt ? [Cyl(.028, .19, 0, .095, .04, skin, 8), Cyl(.028, .19, 0, .095, -.04, skin, 8), Cyl(.07, .13, 0, .245, 0, skirt, 10, 0, 0, .11)]
+            : [Cyl(.032, .24, 0, .12, .042, pants, 8), Cyl(.032, .24, 0, .12, -.042, pants, 8)]),
+  Rb(.055, .025, .045, .02, .012, .04, shoes, .01), Rb(.055, .025, .045, .02, .012, -.04, shoes, .01),
+  Rb(.12, .17, .16, 0, .37, 0, top, .05), Cyl(.022, .16, 0, .34, .095, top, 6, .22), Cyl(.022, .16, 0, .34, -.095, top, 6, -.22), Ball(.02, .02, .02, 0, .255, .115, skin), Ball(.02, .02, .02, 0, .255, -.115, skin),
+  Ball(.066, .07, .066, 0, .51, 0, skin), Ball(.07, .045, .07, -.012, .553, 0, hair), Rb(.02, .028, .12, .052, .556, 0, hair, .01),
+  ...(style === 'long' ? [Rb(.05, .2, .13, -.05, .45, 0, hair, .04)] : style === 'pony' ? [Ball(.035, .035, .035, -.075, .54, 0, hair), Cyl(.025, .14, -.09, .46, 0, hair, 6, 0, .25)]
+    : style === 'bun' ? [Ball(.042, .042, .042, -.02, .61, 0, hair)] : style === 'twin' ? [Ball(.036, .036, .036, -.01, .6, .055, hair), Ball(.036, .036, .036, -.01, .6, -.055, hair)] : [])];
+kind('girlY', 'Bạn váy vàng', 'bạn đi ké', .16, .6, () => girlKit({top: P.white, skirt: P.yellow, style: 'long', shoes: P.white}));
+kind('girlB', 'Bạn áo xanh buộc tóc', 'bạn đi ké', .16, .6, () => girlKit({top: '#32beff', pants: '#3a4a6a', hair: '#7a4a2a', style: 'pony'}));
+kind('girlAoDai', 'Cô áo dài trắng', 'bạn đi ké', .16, .6, () => [...girlKit({top: P.white, pants: P.white, style: 'long', shoes: '#c9905d'}), Rb(.13, .14, .16, 0, .25, 0, P.white, .04),
+  Rb(.012, .2, .13, .062, .13, 0, P.white, .006), Rb(.012, .2, .13, -.062, .13, 0, P.white, .006)]);
+kind('grandma', 'Bà ngoại đi chợ', 'bạn đi ké', .17, .56, () => [...girlKit({top: '#8f6ab8', pants: '#3a3448', skin: '#e8b996', hair: '#d9d9e0', style: 'bun'}),
+  Cyl(.05, .07, .02, .23, .16, '#c9905d', 8), Cyl(.004, .08, .02, .29, .16, '#8a5a3a', 4, 0, 0), Ball(.025, .02, .02, .03, .27, .16, P.leaf)]);
+kind('memeMilkTea', 'Cô nàng trà sữa full topping', 'hội meme', .17, .62, () => [...girlKit({top: '#d9e84a', pants: '#4a6aa0', hair: '#7a4a2a', style: 'bun', shoes: P.white}), Ball(.06, .05, .05, -.07, .46, 0, '#c9d83a'),
+  Cyl(.055, .19, .05, .3, .17, '#f3e2c7', 10, 0, 0, .043), ...[[.07, .23, .17], [.04, .24, .2], [.05, .23, .14]].map(([x, y, z]) => Ball(.015, .015, .015, x, y, z, '#4a2a20')), Cyl(.06, .025, .05, .4, .17, P.white, 10), Cyl(.01, .12, .06, .47, .17, P.pink, 6, 0, .2)]);
+kind('memeTiktok', 'Bạn nhảy TikTok', 'hội meme', .2, .66, () => [...girlKit({top: '#b58cff', skirt: P.white, hair: P.ink, style: 'twin', shoes: '#b58cff'}).filter((p, i) => i < 6 || i > 9),
+  Cyl(.022, .17, .01, .5, .12, '#b58cff', 6, -.5), Cyl(.022, .17, .01, .5, -.12, '#b58cff', 6, .5), Ball(.02, .02, .02, .01, .58, .16, P.skin), Ball(.02, .02, .02, .01, .58, -.16, P.skin),
+  Cyl(.008, .5, .32, .25, 0, P.grey, 6), ...Array.from({length: 10}, (_, k) => Ball(.012, .012, .012, .32, .56 + Math.sin(k * .628) * .08, Math.cos(k * .628) * .08, '#fff6c8')), Rb(.008, .07, .04, .32, .56, 0, P.ink, .004)]);
+kind('memeSleepy', 'Bạn ngủ gật ôm gối', 'hội meme', .17, .6, () => [...girlKit({top: '#a9d8ff', pants: '#a9d8ff', hair: '#5a3a2a', style: 'long', shoes: '#ffd0e3'}), Rb(.08, .13, .17, .09, .35, 0, P.white, .05),
+  ...[[.03, .4, .08], [-.03, .33, -.06], [.02, .2, .06]].map(([x, y, z]) => Ball(.012, .012, .012, .062 + x * 0, y, z, P.white)), Rb(.012, .03, .14, .062, .54, 0, '#b58cff', .01), Rb(.004, .006, .03, .066, .505, .025, P.ink), Rb(.004, .006, .03, .066, .505, -.025, P.ink)]);
+kind('memeShopping', 'Chị chốt đơn live', 'hội meme', .19, .6, () => [...girlKit({top: P.red, skirt: P.red, hair: '#2b2438', style: 'long', shoes: P.ink}), Rb(.03, .018, .13, .03, .585, 0, P.ink, .006),
+  ...[[.02, .19, .17, P.pink], [-.04, .17, .19, P.yellow], [.03, .18, -.17, '#32beff']].map(([x, y, z, c]) => Rb(.09, .1, .03, x, y, z, c, .01)), Rb(.012, .06, .035, .09, .36, -.12, P.ink, .004)]);
+// Schrödinger's cat: a sealed box with a hazard label, and a cat peeking out that is half alive (orange, open eyes) and half not (pale, X eyes)
+kind('catQ', 'Mèo của Schrödinger', 'hội meme', .16, .34, () => [Rb(.26, .2, .24, 0, .1, 0, '#c9905d', .012), Rb(.28, .03, .26, 0, .215, 0, '#a87445', .01), Rb(.006, .2, .03, .131, .1, 0, '#a87445', .003),
+  Rb(.006, .12, .12, .133, .1, .05, '#ffc531', .006), Ball(.013, .013, .004, .137, .1, .05, P.ink), ...[0, 2.09, 4.19].map(a => Ball(.019, .019, .004, .137, .1 + Math.sin(a) * .031, .05 + Math.cos(a) * .031, P.ink)),
+  Rb(.006, .06, .02, .133, .115, -.07, P.ink, .003), Ball(.013, .013, .004, .137, .066, -.07, P.ink),
+  Ball(.075, .075, .045, .03, .29, .037, '#ffb52e'), Ball(.075, .075, .045, .03, .29, -.037, '#cfe3f5'), Co(.03, .06, .03, .375, .05, '#ffb52e', 4), Co(.03, .06, .03, .375, -.05, '#cfe3f5', 4),
+  Ball(.014, .016, .01, .095, .3, .034, P.ink), Rb(.005, .038, .008, .1, .3, -.034, '#4a4f5c', .002, 0, .8), Rb(.005, .038, .008, .1, .3, -.034, '#4a4f5c', .002, 0, -.8),
+  Ball(.024, .016, .03, .1, .232, .06, '#ffb52e'), Ball(.024, .016, .03, .1, .232, -.06, '#cfe3f5')]);
+// pets and animals (they face +x and wander round their patch)
+const dogKit = (c, ear, extra = () => []) => () => [Ball(.15, .1, .09, 0, .17, 0, c), Ball(.08, .075, .075, .15, .27, 0, c), Ball(.03, .05, .02, .15, .26, .07, ear), Ball(.03, .05, .02, .15, .26, -.07, ear),
+  ...legs4(.1, .05, .1, .03, c), Ball(.025, .025, .025, .23, .27, 0, P.ink), Cyl(.015, .1, -.16, .22, 0, c, 6, 0, .7), ...extra()];
+kind('dogBlack', 'Cún mực', 'thú cưng', .18, .34, dogKit('#2b2438', '#2b2438', () => [Ball(.012, .008, .012, .2, .31, .03, '#e0921a'), Ball(.012, .008, .012, .2, .31, -.03, '#e0921a')]));
+kind('dogSpot', 'Cún đốm', 'thú cưng', .18, .34, dogKit(P.white, P.ink, () => [[.04, .25, .05], [-.06, .24, -.04], [-.02, .2, .085], [.08, .14, -.08]].map(([x, y, z]) => Ball(.03, .025, .025, x, y, z, P.ink))));
+kind('dogCorgi', 'Cún corgi', 'thú cưng', .17, .3, () => [Ball(.17, .085, .09, 0, .13, 0, '#e0922a'), Ball(.08, .06, .075, .06, .1, 0, P.white), Ball(.075, .07, .07, .17, .21, 0, '#e0922a'), Ball(.045, .035, .04, .22, .18, 0, P.white),
+  Co(.035, .08, .15, .3, .045, '#e0922a', 4), Co(.035, .08, .15, .3, -.045, '#e0922a', 4), ...legs4(.1, .05, .06, .028, P.white), Ball(.02, .02, .02, .26, .2, 0, P.ink), Ball(.035, .035, .035, -.17, .16, 0, '#e0922a')]);
+const catKit = (c, eye = P.ink, extra = () => []) => () => [Ball(.12, .085, .08, 0, .1, 0, c), Ball(.07, .065, .065, .11, .19, 0, c), Co(.025, .05, .12, .26, .03, c, 4), Co(.025, .05, .12, .26, -.03, c, 4),
+  Cyl(.016, .16, -.15, .16, 0, c, 6, 0, .55), Ball(.012, .012, .01, .17, .2, .025, eye), Ball(.012, .012, .01, .17, .2, -.025, eye), ...extra()];
+kind('catBlack', 'Mèo mun', 'thú cưng', .14, .26, catKit('#2b2438', '#ffc531'));
+kind('catGrey', 'Mèo mướp', 'thú cưng', .14, .26, catKit('#9aa0ab', P.ink, () => [-.06, 0, .06].map(x => Rb(.026, .012, .13, x, .178, 0, '#5c6270', .004))));
+kind('catLoaf', 'Mèo ổ bánh mì', 'thú cưng', .13, .2, () => [Ball(.13, .08, .1, 0, .08, 0, '#ffb52e'), Cyl(.017, .15, -.01, .045, .075, '#ffb52e', 6, 0, Math.PI / 2), Ball(.065, .06, .065, .1, .13, 0, '#ffb52e'), Co(.022, .045, .11, .2, .03, '#ffb52e', 4), Co(.022, .045, .11, .2, -.03, '#ffb52e', 4),
+  Rb(.004, .004, .025, .16, .13, .025, P.ink), Rb(.004, .004, .025, .16, .13, -.025, P.ink)]);
+kind('catBox', 'Mèo trong hộp', 'thú cưng', .15, .28, () => [Rb(.26, .16, .22, 0, .08, 0, '#c9905d', .01), Rb(.26, .01, .22, 0, .161, 0, '#8a5a3a', .004), Rb(.02, .07, .22, .13, .19, 0, '#d9a06d', .004, 0, 0, -.6), Rb(.02, .07, .22, -.13, .19, 0, '#d9a06d', .004, 0, 0, .6),
+  Ball(.065, .06, .065, .02, .2, 0, '#9aa0ab'), Co(.022, .045, .03, .27, .03, '#9aa0ab', 4), Co(.022, .045, .03, .27, -.03, '#9aa0ab', 4), Ball(.012, .012, .01, .08, .21, .025, P.ink), Ball(.012, .012, .01, .08, .21, -.025, P.ink)]);
+kind('chick', 'Gà con', 'động vật', .045, .08, () => [Ball(.035, .032, .032, 0, .04, 0, '#ffd23f'), Ball(.022, .022, .022, .025, .07, 0, '#ffd23f'), facing(.05, .07, 0, .008, P.orange), Ball(.005, .005, .005, .04, .078, .012, P.ink), Ball(.005, .005, .005, .04, .078, -.012, P.ink)]);
+kind('chicken', 'Gà trống', 'động vật', .08, .22, () => [Ball(.075, .06, .055, 0, .09, 0, '#c9622f'), Ball(.04, .05, .04, .06, .15, 0, '#e8a046'), Rb(.04, .03, .008, .065, .2, 0, P.red, .004), Ball(.012, .018, .008, .085, .13, 0, P.red), facing(.1, .155, 0, .012, P.yellow),
+  Co(.04, .1, -.07, .15, 0, '#1f6a4a', 4), Co(.03, .08, -.08, .13, .02, '#2b2438', 4), Cyl(.008, .05, .01, .025, .025, P.yellow, 4), Cyl(.008, .05, .01, .025, -.025, P.yellow, 4)]);
+kind('pigeon', 'Bồ câu', 'động vật', .06, .1, () => [Ball(.06, .04, .035, 0, .055, 0, '#9aa0ab'), Ball(.028, .028, .028, .045, .09, 0, '#6a7180'), Ball(.02, .012, .03, .04, .07, 0, '#5fb8a0'), facing(.075, .09, 0, .007, P.ink), Co(.03, .05, -.06, .06, 0, '#6a7180', 4)]);
+kind('rabbit', 'Thỏ', 'động vật', .08, .2, () => [Ball(.07, .055, .055, 0, .06, 0, P.white), Ball(.04, .04, .04, .06, .1, 0, P.white), Ball(.012, .055, .02, .05, .18, .02, P.white), Ball(.012, .055, .02, .05, .18, -.02, P.white), Ball(.008, .04, .012, .055, .18, .02, '#ffb3c8'),
+  Ball(.008, .04, .012, .055, .18, -.02, '#ffb3c8'), Ball(.008, .008, .008, .095, .11, .018, P.ink), Ball(.008, .008, .008, .095, .11, -.018, P.ink), Ball(.02, .02, .02, -.07, .07, 0, P.white)]);
+kind('pig', 'Heo con', 'động vật', .16, .24, () => [Ball(.15, .1, .1, 0, .14, 0, '#ffb3c8'), Ball(.075, .07, .07, .14, .17, 0, '#ffb3c8'), Cyl(.035, .03, .22, .16, 0, '#ff8fb1', 8, 0, -Math.PI / 2), Ball(.008, .012, .006, .236, .16, .014, '#c95f84'), Ball(.008, .012, .006, .236, .16, -.014, '#c95f84'),
+  Co(.03, .05, .14, .25, .05, '#ff8fb1', 4), Co(.03, .05, .14, .25, -.05, '#ff8fb1', 4), Ball(.01, .01, .01, .19, .2, .035, P.ink), Ball(.01, .01, .01, .19, .2, -.035, P.ink), ...legs4(.08, .05, .07, .03, '#ff8fb1'), Ball(.02, .02, .02, -.15, .17, 0, '#ff8fb1')]);
+kind('goat', 'Dê', 'động vật', .2, .42, () => [Ball(.16, .1, .09, 0, .25, 0, P.white), Ball(.07, .065, .055, .17, .36, 0, P.white), Ball(.04, .03, .035, .23, .33, 0, '#e8e2d6'), Ball(.015, .04, .015, .2, .28, 0, '#d9d2c4'),
+  Cyl(.012, .09, .14, .44, .03, '#8a7a5a', 4, .5, .6), Cyl(.012, .09, .14, .44, -.03, '#8a7a5a', 4, -.5, .6), Ball(.035, .015, .03, .16, .37, .06, P.white), Ball(.035, .015, .03, .16, .37, -.06, P.white), Ball(.01, .01, .01, .215, .38, .03, P.ink), Ball(.01, .01, .01, .215, .38, -.03, P.ink),
+  ...legs4(.1, .05, .17, .025, '#e8e2d6'), Co(.025, .05, -.17, .3, 0, P.white, 4)]);
+kind('cow', 'Bò sữa', 'động vật', .36, .62, () => [Rb(.46, .22, .24, 0, .36, 0, P.white, .09), ...[[.08, .43, .12], [-.12, .35, .12], [-.05, .42, -.12], [.13, .32, -.12], [-.16, .45, 0]].map(([x, y, z]) => Rb(.12, .1, .01, x, y, z, P.ink, .02)),
+  Rb(.15, .15, .15, .29, .48, 0, P.white, .05), Rb(.06, .08, .14, .37, .43, 0, '#ffb3c8', .03), Rb(.06, .04, .02, .28, .55, .09, P.ink, .01), Rb(.06, .04, .02, .28, .55, -.09, P.ink, .01), Cyl(.012, .06, .27, .58, .05, '#f1e3c4', 4, .6), Cyl(.012, .06, .27, .58, -.05, '#f1e3c4', 4, -.6),
+  Ball(.012, .012, .012, .36, .52, .05, P.ink), Ball(.012, .012, .012, .36, .52, -.05, P.ink), ...legs4(.17, .085, .25, .035, P.white), Ball(.05, .03, .05, -.02, .23, 0, '#ffb3c8'), Cyl(.01, .22, -.24, .34, 0, P.white, 4)]);
+kind('buffalo', 'Trâu', 'động vật', .4, .62, () => [Rb(.5, .25, .27, 0, .37, 0, '#4a4f5c', .1), Rb(.16, .16, .17, .31, .46, 0, '#4a4f5c', .06), Rb(.06, .08, .13, .39, .41, 0, '#3a3e4a', .03),
+  Cyl(.022, .2, .29, .58, .14, '#e8e2d6', 6, 1, 0, .036), Cyl(.022, .2, .29, .58, -.14, '#e8e2d6', 6, -1, 0, .036), Cyl(.008, .12, .29, .692, .239, '#e8e2d6', 6, .25, 0, .022), Cyl(.008, .12, .29, .692, -.239, '#e8e2d6', 6, -.25, 0, .022),
+  Ball(.014, .014, .014, .38, .5, .06, P.ink), Ball(.014, .014, .014, .38, .5, -.06, P.ink), ...legs4(.18, .09, .25, .04, '#3a3e4a'), Cyl(.01, .22, -.27, .34, 0, '#3a3e4a', 4)]);
 kind('bench', 'Ghế đá', 'đồ lặt vặt', .32, .4, () => [Rb(.62, .05, .2, 0, .2, 0, P.wood, .03), Rb(.62, .14, .04, 0, .33, -.08, P.wood, .02), Rb(.05, .2, .18, -.25, .1, 0, P.grey, .015), Rb(.05, .2, .18, .25, .1, 0, P.grey, .015)]);
 const wheelP = (r, x, y, z, w = .05, hub = P.white) => [Cyl(r, w, x, y, z, P.tire, 12, Math.PI / 2), Cyl(r * .5, w + .01, x, y, z, hub, 10, Math.PI / 2)];
 kind('bike', 'Xe đạp', 'xe cộ', .26, .42, () => [...wheelP(.11, -.17, .11, 0, .025, '#d9d9e0'), ...wheelP(.11, .17, .11, 0, .025, '#d9d9e0'), Rb(.34, .03, .03, 0, .2, 0, '#22b8cf', .01, 0, 0, .3), Rb(.26, .03, .03, -.02, .24, 0, '#22b8cf', .01, 0, 0, -.5), Rb(.1, .03, .06, -.08, .33, 0, P.ink, .012), Rb(.03, .03, .16, .14, .34, 0, P.ink, .01)]);
@@ -622,7 +726,7 @@ kind('carY', 'Ô tô', 'ô tô', .6, .7, () => CAR.hatch('#ffc531'));
 kind('suvB', 'Ô tô', 'ô tô', .62, .85, () => CAR.suv('#2c4a8a'));
 kind('ambulance', 'Xe cứu thương', 'ô tô', .66, 1.0, () => [...CAR.van('#ffffff'), Rb(1.24, .06, .69, -.02, .36, 0, '#e5484d', .02), Rb(.06, .2, .69, -.25, .6, 0, '#e5484d', .02), Rb(.2, .06, .69, -.25, .6, 0, '#e5484d', .02), Rb(.36, .08, .2, .2, .87, 0, '#e5484d', .04), Rb(.16, .085, .2, .2, .87, 0, '#2f7bff', .02)]);
 kind('icecream', 'Xe kem', 'ô tô', .7, 1.3, () => [...CAR.van('#ffd0e3'), Rb(1.26, .1, .7, -.02, .4, 0, P.pink, .03), Co(.16, .36, -.2, 1.0, 0, '#e8b56a', 8), Ball(.17, .15, .17, -.2, 1.25, 0, P.pink), Ball(.06, .05, .06, -.2, 1.38, 0, '#e5484d')].map(g => g));
-kind('pkl', 'Mô tô phân khối lớn', 'xe cộ', .34, .58, () => [...wheelP(.15, -.27, .15, 0, .09), ...wheelP(.15, .3, .15, 0, .08), Rb(.5, .2, .2, .05, .33, 0, '#e5484d', .06, 0, 0, -.12), Rb(.24, .13, .19, -.02, .46, 0, '#1d1a22', .05), Rb(.24, .05, .16, -.22, .45, 0, P.ink, .02), Rb(.2, .08, .14, -.34, .48, 0, '#e5484d', .03, 0, 0, .3), Rb(.1, .14, .16, .27, .5, 0, P.glass, .03, 0, 0, -.6), Rb(.05, .05, .08, .32, .38, 0, P.glow, .01), Rb(.03, .03, .32, .17, .56, 0, P.ink, .01), Cyl(.025, .3, .27, .27, 0, '#d9d9e0', 6, 0, -.35)]);
+kind('pkl', 'Mô tô phân khối lớn', 'xe cộ', .34, .58, () => [...wheelP(.15, -.27, .15, 0, .09), ...wheelP(.15, .3, .15, 0, .08), Rb(.5, .2, .2, .05, .33, 0, '#e5484d', .06, 0, 0, -.12), Rb(.24, .13, .19, -.02, .46, 0, '#1d1a22', .05), Rb(.24, .05, .16, -.22, .45, 0, P.ink, .02), Rb(.2, .08, .14, -.34, .48, 0, '#e5484d', .03, 0, 0, .3), Rb(.1, .14, .16, .27, .5, 0, P.glass, .03, 0, 0, .6), Rb(.05, .05, .08, .32, .38, 0, P.glow, .01), Rb(.03, .03, .32, .17, .56, 0, P.ink, .01), Cyl(.025, .3, .27, .27, 0, '#d9d9e0', 6, 0, -.35)]);
 kind('cyclo', 'Xích lô', 'xe cộ', .45, .95, () => [...wheelP(.17, .25, .17, .3, .04), ...wheelP(.17, .25, .17, -.3, .04), ...wheelP(.17, -.4, .17, 0, .04), Rb(.42, .1, .58, .2, .38, 0, '#2f7bff', .04), Rb(.08, .3, .58, .02, .55, 0, '#2f7bff', .04), Rb(.3, .06, .5, .2, .46, 0, '#e5484d', .02), part(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true, Math.PI / 2, Math.PI), '#ffc531', [.18, .6, 0], [Math.PI / 2, 0, 0], [.3, .6, .32]), Rb(.55, .04, .04, -.2, .4, 0, P.ink, .01), Rb(.03, .3, .03, -.38, .55, 0, P.ink, .01), Rb(.14, .04, .1, -.38, .7, 0, P.ink, .02)]);
 // homes
 const tubeHouse = (front, trim) => () => { const W = 1.35, D = 1.6, o = [Rb(W + .3, .08, D + .4, 0, .04, .1, P.lot, .08), Rb(W, 2.55, D, 0, 1.35, -.05, front, .06)];
@@ -651,7 +755,21 @@ kind('superY', 'Siêu xe', 'ô tô', .66, .55, superKit('#ffc531', true));
 kind('superO', 'Siêu xe', 'ô tô', .66, .5, superKit('#ff7a1a', false));
 kind('superG', 'Siêu xe', 'ô tô', .66, .55, superKit('#7ed321', true));
 kind('muscle', 'Xe cơ bắp', 'ô tô', .7, .62, () => [Rb(1.42, .25, .7, 0, .27, 0, '#2f7bff', .08), Rb(.34, .05, .3, .38, .41, 0, '#2f7bff', .03), Rb(.56, .18, .62, -.12, .48, 0, P.glass, .06), Rb(.5, .03, .6, -.14, .575, 0, '#2f7bff', .02), ...[.07, -.07].map(z => Rb(1.43, .006, .07, 0, .396, z, P.white, .002)), Rb(.14, .03, .7, -.68, .43, 0, '#2f7bff', .01), ...[.22, -.22].flatMap(z => [Rb(.03, .06, .14, .71, .3, z, P.glow, .01), Rb(.03, .05, .16, -.71, .32, z, P.tail, .01)]), ...wheelsXZ([.46, -.46], .32, .17, .12)]);
-kind('convert', 'Xe mui trần', 'ô tô', .66, .6, () => [Rb(1.3, .25, .68, 0, .27, 0, '#e5484d', .1), Rb(.55, .02, .58, -.1, .405, 0, '#3a2a24', .01), Rb(.04, .16, .62, .2, .48, 0, P.glass, .02, 0, 0, -.4), ...[.14, -.14].map(z => Rb(.14, .2, .2, -.12, .48, z, '#7a4a2a', .04)), Rb(.03, .03, .2, .08, .5, .14, P.ink, .01), ...[.22, -.22].flatMap(z => [Rb(.03, .06, .14, .66, .3, z, P.glow, .01), Rb(.03, .05, .14, -.66, .32, z, P.tail, .01)]), ...wheelsXZ([.42, -.42], .32, .16, .1)]);
+// a big deep-blue grand-tourer convertible with the top down: long hood, cabin set well back, raked screen, cognac seats.
+// Real proportions (4.85 x 1.90 x 1.35 m, 2.82 m wheelbase, short front and longer rear overhang) drawn in the supercars' toy scale
+kind('gtConv', 'Mui trần GT xanh đậm', 'ô tô', .7, .56, () => {
+  const C = '#1c3566', C2 = '#16294f', SEAT = '#b5764a', IN = '#2b2f3a', L = 1.42, F = L / 2;
+  return [Rb(L, .19, .7, 0, .215, 0, C, .08), Rb(.6, .07, .66, .38, .335, 0, C, .05, 0, 0, -.1),                        // body, and a long hood sloping to the nose
+    Rb(.46, .09, .68, -.47, .35, 0, C, .05), Rb(.4, .025, .6, -.47, .4, 0, C2, .02),                                        // rear deck where the soft top folds away
+    ...[.335, -.335].map(z => Rb(.5, .07, .03, -.05, .345, z, C, .02)),                                                     // door tops
+    Rb(.5, .02, .6, -.05, .315, 0, IN, .01), ...[.14, -.14].flatMap(z => [Rb(.13, .15, .2, -.06, .39, z, SEAT, .04), Rb(.05, .07, .14, -.12, .49, z, SEAT, .02)]),
+    Rb(.1, .1, .5, -.25, .37, 0, SEAT, .03), Rb(.03, .04, .14, .1, .4, .14, IN, .01),                                       // little back bench, steering wheel
+    Rb(.03, .17, .64, .2, .43, 0, P.glass, .02, 0, 0, .65), Rb(.035, .02, .64, .148, .505, 0, IN, .008),                 // raked windscreen and its header
+    ...[.22, -.22].flatMap(z => [Rb(.03, .028, .17, F, .29, z, P.glow, .01), Rb(.03, .024, .2, -F, .33, z, P.tail, .01)]),  // slim lamps
+    Rb(.02, .05, .4, F + .005, .2, 0, '#14141a', .01), ...[.355, -.355].map(z => Rb(.2, .03, .012, .27, .27, z, '#14141a', .006)),   // low intake, side vents
+    ...wheelsXZ([.43, -.4], .31, .17, .12, '#aab0bb')];
+});
+kind('convert', 'Xe mui trần', 'ô tô', .66, .6, () => [Rb(1.3, .25, .68, 0, .27, 0, '#e5484d', .1), Rb(.55, .02, .58, -.1, .405, 0, '#3a2a24', .01), Rb(.04, .16, .62, .2, .48, 0, P.glass, .02, 0, 0, .4), ...[.14, -.14].map(z => Rb(.14, .2, .2, -.12, .48, z, '#7a4a2a', .04)), Rb(.03, .03, .2, .08, .5, .14, P.ink, .01), ...[.22, -.22].flatMap(z => [Rb(.03, .06, .14, .66, .3, z, P.glow, .01), Rb(.03, .05, .14, -.66, .32, z, P.tail, .01)]), ...wheelsXZ([.42, -.42], .32, .16, .1)]);
 kind('retro', 'Xe cổ', 'ô tô', .6, .75, () => { const c = '#6fd3c1', cD = '#58bfae'; return [
   Rb(1.12, .2, .56, 0, .3, 0, c, .09),                                                   // body
   Rb(.36, .14, .5, .34, .44, 0, c, .07), Rb(.3, .12, .5, -.38, .42, 0, c, .06),          // bonnet and boot, rounded
@@ -663,8 +781,24 @@ kind('retro', 'Xe cổ', 'ô tô', .6, .75, () => { const c = '#6fd3c1', cD = '#
   Rb(.05, .04, .58, .59, .2, 0, '#d9d9e0', .02), Rb(.05, .04, .58, -.59, .2, 0, '#d9d9e0', .02), // chrome bumpers
   ...[.14, -.14].map(z => Rb(.03, .05, .06, -.58, .34, z, P.tail, .01)),
   ...wheelsXZ([.36, -.36], .26, .14, .1, P.white)]; });
-kind('jeep', 'Xe địa hình', 'ô tô', .66, .9, () => [Rb(1.15, .34, .68, 0, .44, 0, '#5f7a3a', .06), Rb(.5, .04, .68, -.15, .86, 0, '#3f522a', .02), ...[.3, -.3].flatMap(z => [Rb(.04, .26, .04, .08, .73, z, P.ink, .01), Rb(.04, .26, .04, -.38, .73, z, P.ink, .01)]), Rb(.04, .22, .6, .14, .72, 0, P.glass, .02, 0, 0, -.15), Rb(.34, .1, .5, -.18, .93, 0, '#8a5a3a', .02), Cyl(.17, .1, -.63, .48, 0, P.tire, 10, 0, Math.PI / 2), Rb(.05, .16, .6, .6, .3, 0, P.ink, .02), ...[.22, -.22].map(z => Ball(.05, .05, .03, .58, .5, z, '#fff6c8')), ...wheelsXZ([.36, -.36], .33, .21, .14, '#5a5f6a')]);
+kind('jeep', 'Xe địa hình', 'ô tô', .66, .9, () => [Rb(1.15, .34, .68, 0, .44, 0, '#5f7a3a', .06), Rb(.5, .04, .68, -.15, .86, 0, '#3f522a', .02), ...[.3, -.3].flatMap(z => [Rb(.04, .26, .04, .08, .73, z, P.ink, .01), Rb(.04, .26, .04, -.38, .73, z, P.ink, .01)]), Rb(.04, .22, .6, .14, .72, 0, P.glass, .02, 0, 0, .15), Rb(.34, .1, .5, -.18, .93, 0, '#8a5a3a', .02), Cyl(.17, .1, -.63, .48, 0, P.tire, 10, 0, Math.PI / 2), Rb(.05, .16, .6, .6, .3, 0, P.ink, .02), ...[.22, -.22].map(z => Ball(.05, .05, .03, .58, .5, z, '#fff6c8')), ...wheelsXZ([.36, -.36], .33, .21, .14, '#5a5f6a')]);
 kind('limo', 'Xe limousine', 'ô tô', 1.05, .65, () => [Rb(2.1, .23, .68, 0, .26, 0, '#1d1a22', .08), Rb(1.35, .18, .62, -.08, .46, 0, '#2b2f3a', .06), Rb(1.3, .03, .6, -.1, .555, 0, '#1d1a22', .02), Rb(2.11, .02, .69, 0, .3, 0, '#d9d9e0', .005), ...[.22, -.22].flatMap(z => [Rb(.03, .05, .14, 1.05, .3, z, P.glow, .01), Rb(.03, .05, .14, -1.05, .32, z, P.tail, .01)]), ...wheelsXZ([.7, -.7], .32, .16, .1)]);
+// easter egg: the author's family car, a boxy olive-green mini SUV on a black roof rack (stock apart from the rack)
+kind('vf3', 'Chiến mã xanh rêu', 'ô tô', .5, .74, () => {
+  // drawn in the same chunky toy scale as the other cars (about as tall as the hatchback, big wheels), with the real car's
+  // proportions: short and boxy (3.19 m long, 1.62 m tall, 2.08 m wheelbase), short hood, long front door glass, small rear quarter window
+  const L = .95, W = .62, F = L / 2, G = '#74875a', GL = '#8ea36d', K = '#26262b', DK = '#1c1c21', GL2 = '#2f3a44';
+  return [Rb(L, .18, W, 0, .19, 0, K, .05), Rb(L - .02, .22, W - .02, 0, .35, 0, G, .06),                                // black cladding below, green body up to the hood
+    Rb(.012, .06, W - .1, F - .005, .29, 0, GL, .01), Rb(.014, .085, W - .04, F, .375, 0, DK, .015),                      // lighter band under a full-width black grille
+    ...[.215, -.215].flatMap(z => [Rb(.014, .068, .14, F + .005, .375, z, '#eef1f4', .016), Ball(.02, .02, .008, F + .012, .372, z + (z > 0 ? -.03 : .03), '#fff6c8')]), Rb(.01, .009, .26, F + .009, .368, 0, '#d9d9e0', .003),
+    Rb(.04, .11, W + .01, F - .015, .17, 0, K, .02), Rb(.008, .04, .14, F + .008, .175, 0, P.white, .005), ...[.24, -.24].map(z => Ball(.014, .014, .008, F + .006, .2, z, '#4a6aa0')),
+    Rb(.64, .25, W - .05, -.1, .57, 0, G, .05), Rb(.02, .18, W - .12, .222, .575, 0, GL2, .012, 0, 0, .12),             // cabin with an upright windscreen
+    ...[(W - .05) / 2 + .002, -(W - .05) / 2 - .002].flatMap(z => [Rb(.37, .16, .005, -.005, .585, z, GL2, .01), Rb(.14, .14, .005, -.29, .59, z, GL2, .01)]), // long door glass, a thin B-pillar, short rear quarter
+    Rb(.005, .15, W - .16, -.422, .59, 0, GL2, .01),
+    ...[.24, -.24].map(z => Rb(.58, .018, .018, -.1, .715, z, DK, .005)), ...[-.36, -.18, 0, .16].map(x => Rb(.018, .014, .48, x, .715, 0, DK, .005)),   // the roof rack: a low flat frame
+    ...[[.17, .24], [.17, -.24], [-.37, .24], [-.37, -.24]].map(([x, z]) => Rb(.022, .026, .022, x, .705, z, DK, .005)), Rb(.022, .022, .36, .19, .728, 0, DK, .006),
+    ...wheelsXZ([.3, -.3], W / 2 - .05, .16, .1, '#c9ccd3')];
+});
 kind('ev', 'Xe điện mini', 'ô tô', .45, .72, () => [Rb(.82, .32, .58, 0, .3, 0, '#2fb874', .12), Rb(.5, .22, .54, -.04, .56, 0, P.glass, .08), Rb(.46, .04, .52, -.05, .69, 0, P.white, .03), ...[.18, -.18].map(z => Ball(.05, .04, .03, .41, .36, z, '#fff6c8')), ...wheelsXZ([.27, -.27], .27, .12, .08, P.white)]);
 kind('police', 'Xe cảnh sát', 'ô tô', .65, .85, () => [...CAR.sedan('#ffffff'), Rb(1.24, .08, .66, 0, .3, 0, '#2c4a8a', .02), Rb(.36, .08, .2, -.07, .72, 0, '#e5484d', .04), Rb(.16, .085, .2, -.07, .72, 0, '#2f7bff', .02)]);
 // the chopper, rebuilt: one frame from the back wheel to a raked front fork, so the wheels actually belong to it
@@ -765,6 +899,9 @@ GROUND_MAT.onBeforeCompile = sh => {
    joined to the rest with chapter-2 style street planning and a few short loops. Roads are drawn chapter-1 style:
    rounded corners, kerbs, sidewalks, dashed centre lines, zebra crossings and little roundabouts where 2x2 roads meet. */
 const S = 4, NC = 30, L = NC * S, H = L / 2, EDGE = H;   // the ball stays on the city
+const FOLK = ['personP', 'personB', 'personY', 'personG', 'personR', 'personNon', 'personOld', 'girlY', 'girlB', 'girlAoDai', 'grandma', 'girlY', 'girlB'];
+const MEMES = ['memeUncle', 'memeDino', 'memeBanana', 'memeSelfie', 'memeGym', 'memeDeadline', 'memeDab', 'memeMilkTea', 'memeTiktok', 'memeSleepy', 'memeShopping'];
+const PETS = ['cat', 'dog', 'cat', 'dog', 'dogBlack', 'dogSpot', 'dogCorgi', 'catBlack', 'catGrey', 'catLoaf', 'catBox'];
 const ASW = 2.6, SWW = 3.5, KBW = 3.72;                  // asphalt, sidewalk and kerb widths of a street
 const cellX = c => -H + (c + .5) * S;                    // centre of a cell column / row
 let city = null;                                         // per game: {objs, movers, debris, hash, ...}
@@ -950,7 +1087,11 @@ function buildCity() {
   const put = (id, x, z, ry = rnd(0, Math.PI * 2), sc = rnd(.92, 1.08), mov = null) => plan.push([id, x, z, ry, sc, mov]);
   const small = ['cup', 'cone', 'coin', 'flowerP', 'banhmi', 'can', 'duck', 'cup', 'coin', 'coffee', 'cupT', 'phone', 'gift', 'stool', 'lantern', 'ball'];
   const sprinkle = (x0, z0, w, d, n, list = small) => { n = Math.round(n * (LITE ? .6 : .85)); for (let k = 0; k < n; k++) put(pick(list), x0 + rnd(.3, w - .3), z0 + rnd(.3, d - .3)); };
-  const people = (x0, z0, w, d, n) => { if (LITE && Math.random() < .4) n = Math.max(0, n - 1); for (let k = 0; k < n; k++) put(pick(['personP', 'personB', 'personY']), x0 + rnd(.5, w - .5), z0 + rnd(.5, d - .5), rnd(0, 6.3), rnd(.92, 1.06), {t: 'walk', x0, z0, w, d}); };
+  const people = (x0, z0, w, d, n) => { if (LITE && Math.random() < .4) n = Math.max(0, n - 1); for (let k = 0; k < n; k++) put(Math.random() < .16 ? pick(MEMES) : pick(FOLK), x0 + rnd(.5, w - .5), z0 + rnd(.5, d - .5), rnd(0, 6.3), rnd(.92, 1.06), {t: 'walk', x0, z0, w, d}); };
+  // pets and animals wander round their own patch like people do; a loafing cat or one in a box stays put
+  const walkIn = (x0, z0, w, d) => ({t: 'walk', x0, z0, w, d}), cellOf = (x, z) => [Math.floor(x / S) * S, Math.floor(z / S) * S];
+  const pet = (x, z) => { const id = pick(PETS), [x0, z0] = cellOf(x, z); put(id, x, z, rnd(0, 6.3), rnd(.92, 1.06), id === 'catLoaf' || id === 'catBox' ? null : walkIn(x0, z0, S, S)); };
+  const flock = (x0, z0, lead, kid, n) => { if (lead) put(lead, x0 + rnd(.8, S - .8), z0 + rnd(.8, S - .8), rnd(0, 6.3), 1, walkIn(x0, z0, S, S)); for (let k = 0; k < n; k++) put(kid, x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6), rnd(0, 6.3), rnd(.9, 1.1), walkIn(x0, z0, S, S)); };
   const used = new Uint8Array(NC * NC);
   city.ponds = [];
   // the two landmarks: MoMo in the plaza, Primary on the nearest free 2x2 lot
@@ -1004,11 +1145,12 @@ function buildCity() {
     const fronts = D4.filter(([a, b]) => isRoad(r + a, c + b)), front = fronts.length ? pick(fronts) : null;
     const ry = front ? Math.atan2(front[1], front[0]) : rnd(0, 6.3);               // face the street
     const back = (k) => front ? [x - front[1] * k, z - front[0] * k] : [x, z];    // pushed back from the street
-    if (t === 'edge') { for (let k = 0; k < 3; k++) put(pick(['pine', 'pine2', 'tree', 'bush']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6)); sprinkle(x0, z0, S, S, 2, ['flowerP', 'flowerY']); continue; }
+    if (t === 'edge') { for (let k = 0; k < 3; k++) put(pick(['pine', 'pine2', 'tree', 'bush']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6)); sprinkle(x0, z0, S, S, 2, ['flowerP', 'flowerY']); if (Math.random() < .1) put(pick(['buffalo', 'cow', 'goat', 'buffalo']), x + rnd(-.5, .5), z + rnd(-.5, .5), rnd(0, 6.3), 1, walkIn(x0, z0, S, S)); continue; }
     if (!front && t !== 'park' && t !== 'start') { // land with no street of its own: a garden
       for (let k = 0; k < 2; k++) put(pick(['tree', 'pine', 'bush', 'pine2']), x0 + rnd(.7, S - .7), z0 + rnd(.7, S - .7));
       if (Math.random() < .5) put('bench', x + rnd(-.8, .8), z + rnd(-.8, .8)); sprinkle(x0, z0, S, S, 5, [...small, 'flowerP', 'flowerY']); people(x0, z0, S, S, Math.random() < .4 ? 1 : 0);
-      if (Math.random() < .3) put(pick(['cat', 'dog']), x + rnd(-1, 1), z + rnd(-1, 1));
+      if (Math.random() < .3) pet(x + rnd(-1, 1), z + rnd(-1, 1));
+      if (Math.random() < .08) put(pick(['goat', 'pig']), x + rnd(-.8, .8), z + rnd(-.8, .8), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
       continue;
     }
     if (t === 'down') {
@@ -1017,26 +1159,28 @@ function buildCity() {
       else if (roll < .62) put(pick(['replica', 'water']), bx, bz, ry, 1);
       else if (roll < .8) put('cafe', bx, bz, ry, 1);
       else { put('kiosk', x - .8, z, ry); put('cart', x + .9, z + .6); }
-      sprinkle(x0, z0, S, S, 5, ['cup', 'coin', 'can', 'banhmi', 'cone']); people(x0, z0, S, S, 1 + (Math.random() < .5));
+      sprinkle(x0, z0, S, S, 5, ['cup', 'coin', 'can', 'banhmi', 'cone']); people(x0, z0, S, S, 1 + (Math.random() < .5)); if (Math.random() < .15) flock(x0, z0, null, 'pigeon', 3);
     } else if (t === 'start') { // open lawn: lots of tiny things, a few bikes and benches, nothing to get stuck on
       sprinkle(x0, z0, S, S, 9, [...small, 'flowerP', 'flowerY', 'duck', 'cup']); people(x0, z0, S, S, Math.random() < .6 ? 1 : 0);
       if (Math.random() < .5) put(pick(['bench', 'bike', 'scooter', 'bin', 'hydrant']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));
-      if (Math.random() < .35) put(pick(['cat', 'dog']), x + rnd(-1, 1), z + rnd(-1, 1));
+      if (Math.random() < .35) pet(x + rnd(-1, 1), z + rnd(-1, 1));
+      if (Math.random() < .12) flock(x0, z0, null, pick(['chick', 'pigeon', 'rabbit']), 2 + (Math.random() < .5));
     } else if (t === 'market') {
       put(pick(['kiosk', 'cart', 'tent', 'fruit']), x - .8, z - .6, ry); put(pick(['cart', 'kiosk', 'tent', 'fruit', 'vending']), x + .8, z + .7, ry);
       for (let q = 0; q < 2; q++) if (Math.random() < .5) put('stool', x + rnd(-1.4, 1.4), z + rnd(-1.4, 1.4));
       if (Math.random() < .6) put(pick(['scooter', 'scooterM', 'bike']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2), rnd(0, 6));
-      if (front && Math.random() < .3) { const fx = x + front[1] * 1.5, fz = z + front[0] * 1.5; put(pick(['carR', 'carB', 'carG', 'carK', 'carY', 'pickup', 'minivan', 'icecream', 'retro', 'ev', 'jeep']), fx, fz, ry + (Math.random() < .5 ? 0 : Math.PI), 1); }
-      sprinkle(x0, z0, S, S, 7, [...small, 'banhmi', 'cup', 'cup']); people(x0, z0, S, S, 2);
+      if (front && Math.random() < .3) { const fx = x + front[1] * 1.5, fz = z + front[0] * 1.5; put(pick(['carR', 'carB', 'carG', 'carK', 'carY', 'pickup', 'minivan', 'icecream', 'retro', 'ev', 'jeep', 'vf3']), fx, fz, ry + (Math.random() < .5 ? 0 : Math.PI), 1); }
+      sprinkle(x0, z0, S, S, 7, [...small, 'banhmi', 'cup', 'cup']); people(x0, z0, S, S, 2); if (Math.random() < .18) flock(x0, z0, Math.random() < .5 ? 'chicken' : null, Math.random() < .5 ? 'pigeon' : 'chick', 2);
     } else if (t === 'houses' || t === 'campus') {
       const [bx, bz] = back(.35), id = t === 'campus' ? (Math.random() < .5 ? 'dorm' : pick(['condo', 'houseD', 'shop'])) : pick(['houseA', 'houseB', 'houseC', 'houseF', 'houseG', 'houseI', 'houseH', 'houseE', 'houseD', 'houseD2', 'houseD3', 'shop', 'condo']);
       put(id, bx, bz, ry, rnd(.95, 1.05));
       const fx = x + front[1] * 1.45, fz = z + front[0] * 1.45, side = [front[0], -front[1]]; // the strip in front of the house
       if (Math.random() < .7) put(pick(t === 'campus' ? ['bike', 'bike', 'scooter'] : ['scooter', 'scooter', 'scooterM', 'bike', 'pkl', 'cruiser']), fx + side[0] * 1.1, fz + side[1] * 1.1, ry + (Math.random() < .5 ? 0 : Math.PI));
-      if (Math.random() < .25 && t === 'houses') put(pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'pickup', 'superY', 'superO', 'muscle', 'convert', 'retro', 'jeep', 'ev', 'ev']), fx - side[0] * .6, fz - side[1] * .6, ry + (Math.random() < .5 ? 0 : Math.PI), 1);
+      if (Math.random() < .25 && t === 'houses') put(pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'pickup', 'superY', 'superO', 'muscle', 'convert', 'retro', 'jeep', 'ev', 'ev', 'vf3', 'gtConv']), fx - side[0] * .6, fz - side[1] * .6, ry + (Math.random() < .5 ? 0 : Math.PI), 1);
       put(pick(['flowerP', 'flowerY', 'bush']), fx + side[0] * 1.6, fz + side[1] * 1.6);
       if (Math.random() < .15) put(pick(['cart', 'kiosk']), fx - side[0] * 1.3, fz - side[1] * 1.3, ry);
-      sprinkle(x0, z0, S, S, 4); if (Math.random() < .5) people(x0, z0, S, S, 1); if (Math.random() < .25) put(pick(['cat', 'dog']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));
+      sprinkle(x0, z0, S, S, 4); if (Math.random() < .5) people(x0, z0, S, S, 1); if (Math.random() < .25) pet(x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));
+      if (t === 'houses' && Math.random() < .14) flock(x0, z0, 'chicken', 'chick', 2 + (Math.random() < .5)); else if (Math.random() < .05) put(pick(['pig', 'goat']), x + rnd(-1, 1), z + rnd(-1, 1), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
     } else { // park and quiet yards
       const pond = t === 'park' && city.ponds.length < 5 && Math.random() < .12 && i !== city.startCell;
       if (pond) { city.ponds.push([x, z]); for (let k = 0; k < 3; k++) put('duck', x + rnd(-.8, .8), z + rnd(-.6, .6)); put('bench', x + 1.4, z - 1.3, 0); }
@@ -1044,7 +1188,10 @@ function buildCity() {
         if (i !== city.startCell) for (let k = 0; k < 2; k++) put(pick(['tree', 'tree', 'pine', 'bush', 'pine2']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6));
         if (Math.random() < .5) put('bench', x + rnd(-1, 1), z + rnd(-1, 1));
         sprinkle(x0, z0, S, S, 5, [...small, 'flowerP', 'flowerY', 'duck']); people(x0, z0, S, S, Math.random() < .6 ? 1 : 0);
-        if (Math.random() < .4) put(pick(['cat', 'dog', 'bike', 'scooter', 'bench', 'kumquat', 'ball']), x + rnd(-1, 1), z + rnd(-1, 1));
+        if (Math.random() < .4) { if (Math.random() < .45) pet(x + rnd(-1, 1), z + rnd(-1, 1)); else put(pick(['bike', 'scooter', 'bench', 'kumquat', 'ball']), x + rnd(-1, 1), z + rnd(-1, 1)); }
+        if (Math.random() < .1) flock(x0, z0, null, pick(['rabbit', 'pigeon', 'chick']), 2 + (Math.random() < .5));
+        if (Math.random() < .03) put('catQ', x + rnd(-1, 1), z + rnd(-1, 1));
+        if (t === 'park' && Math.random() < .05) put(pick(['cow', 'buffalo', 'goat']), x + rnd(-.6, .6), z + rnd(-.6, .6), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
         if (t === 'park' && Math.random() < .12) put(pick(['fountain', 'slide']), x + rnd(-.5, .5), z + rnd(-.5, .5), ry);
         if (Math.random() < .2) put(pick(['cart', 'kiosk']), x + rnd(-.8, .8), z + rnd(-.8, .8), ry);
       }
@@ -1071,7 +1218,7 @@ function buildCity() {
   const carCells = roads.slice().sort(() => Math.random() - .5);
   for (let k = 0; k < nCars; k++) {
     const cell = carCells[k % carCells.length], nb = N4(cell).filter(j => road[j]); if (!nb.length) continue;
-    const kid = Math.random() < .09 ? 'bus' : Math.random() < .28 ? pick(['scooterR', 'scooterR2', 'scooterMR', 'scooterMR', 'pklR', 'cruiserR', 'cycloR']) : pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'taxi', 'taxi', 'van', 'pickup', 'minivan', 'ambulance', 'icecream', 'superY', 'superO', 'superG', 'muscle', 'convert', 'retro', 'jeep', 'limo', 'ev', 'ev', 'police']);
+    const kid = Math.random() < .09 ? 'bus' : Math.random() < .28 ? pick(['scooterR', 'scooterR2', 'scooterMR', 'scooterMR', 'pklR', 'cruiserR', 'cycloR']) : pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'taxi', 'taxi', 'van', 'pickup', 'minivan', 'ambulance', 'icecream', 'superY', 'superO', 'superG', 'muscle', 'convert', 'retro', 'jeep', 'limo', 'ev', 'ev', 'police', 'vf3', 'gtConv']);
     put(kid, cellX(cell % NC), cellX(cell / NC | 0), 0, 1, {t: 'drive', cell, from: pick(nb), to: -1, u: Math.random(), sp: kid === 'bus' ? rnd(1.6, 2.1) : kid === 'cycloR' ? rnd(1.1, 1.4) : ['pklR', 'carSport', 'superY', 'superO', 'superG', 'muscle'].includes(kid) ? rnd(2.9, 3.5) : kid.startsWith('scoot') ? rnd(1.9, 2.5) : rnd(2.2, 3)});
   }
   // the start: nothing big right there, and a little feast of tiny things around it
@@ -1579,8 +1726,9 @@ function stick(e, m, s, label, cat, fromWorld, worldQuat, h, big) {
   }
 }
 // what things say when they get rolled up: people and pets are along for the ride, and love it
-const SCREAM = {'bạn đi ké': ['Cho đi ké với!', 'Wheee!', 'Lăn thôi!', 'Vui ghê!', 'Yeee!', 'Chờ tớ với!', 'Tuyệt cú mèo!', 'Đi đâu đấy?'], 'thú cưng': ['Meo~', 'Gâu gâu!', 'Meo meo~', 'Gâu!'], 'ô tô': ['Bíp bíp!', 'Ê ê!'], 'xe buýt': ['Bíp bíp!'], 'xe cộ': ['Bíp!', 'Kít!']};
+const SCREAM = {'bạn đi ké': ['Cho đi ké với!', 'Wheee!', 'Lăn thôi!', 'Vui ghê!', 'Yeee!', 'Chờ tớ với!', 'Tuyệt cú mèo!', 'Đi đâu đấy?'], 'thú cưng': ['Meo~', 'Gâu gâu!', 'Meo meo~', 'Gâu!'], 'ô tô': ['Bíp bíp!', 'Ê ê!'], 'xe buýt': ['Bíp bíp!'], 'xe cộ': ['Bíp!', 'Kít!'], 'hội meme': ['Lên trend rồi!', 'Cho lên hình với!', 'Viral luôn!', 'Wheee!'], 'động vật': ['Ò ó o!', 'Ụt ịt!', 'Beee~', 'Gù gù~', 'Chiếp chiếp!']};
 // growth slows down as you get big: quick and lively early on, still a race at the end
+const VOICE_BY_LABEL = Object.fromEntries(Object.entries(VOICE).filter(([id]) => KINDS[id] && !id.startsWith('meme')).map(([id, v]) => [KINDS[id].label, v]));
 const growK = e => GROW * Math.min(1, Math.pow(Math.max(1, e.rT), -.6));
 function grow(e, s, label, cat) {
   e.eaten++; e.cats[cat] = (e.cats[cat] || 0) + 1;
@@ -1593,8 +1741,9 @@ function grow(e, s, label, cat) {
   B.lastEat = G.clock; collect(label); sizePop(); B.pulse = Math.min(.12, .03 + s * .08);
   if ((B.combo === FEVER_AT || (B.combo > FEVER_AT && B.combo % 50 === 0)) && B.fever <= 0) startFever();
   sfx.eat(s, B.combo);
-  const scream = SCREAM[cat];
-  if (scream && Math.random() < .55) floatLabel(pick(scream), false, true);
+  const scream = VOICE_BY_LABEL[label] || SCREAM[cat];
+  if (label === KINDS.catQ.label) floatLabel(pick(['Mở hộp: mèo vẫn sống!', 'Mở hộp: …trống trơn?!', 'Mèo vừa sống vừa lăn!']), true, true);   // you finally opened the box
+  else if (scream && Math.random() < .55) floatLabel(pick(scream), false, true);
   else if (s >= .14) floatLabel(label, s >= .55);
   if (s >= .55) { sparkleAt3D(.6 + s * .4); buzz(12); G.punch = Math.min(.3, .08 + s * .08); }
   if (s >= 2.2) bigMoment('NUỐT TRỌN ' + label.toUpperCase() + '!', s >= 3 ? 'HUYỀN THOẠI!' : 'KHỔNG LỒ!');
@@ -2034,7 +2183,7 @@ function moveCity(dt) {
       placeCar(o);
     } else {
       const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz), scared = d < B.r * 2.2 + 1.4;
-      if (scared && !m.was && G.mode === 'play' && G.clock - (G.tagAt || -9) > 2.5 && Math.random() < .25) { G.tagAt = G.clock; shoutAt(o.x, .8, o.z, pick(['Đuổi được tớ không?', 'Hí hí, bắt đi!', 'Đố bắt được!', 'Trốn tìm nè!'])); }
+      if (scared && !m.was && G.mode === 'play' && G.clock - (G.tagAt || -9) > 2.5 && Math.random() < .25) { G.tagAt = G.clock; shoutAt(o.x, Math.max(.8, o.k.h * 1.4), o.z, pick(VOICE[o.k.id] || ['Đuổi được tớ không?', 'Hí hí, bắt đi!', 'Đố bắt được!', 'Trốn tìm nè!'])); }
       m.was = scared;
       m.wt -= dt;
       if (scared) { const sp = 1.7; m.vx = dx / d * sp; m.vz = dz / d * sp; }

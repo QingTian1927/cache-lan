@@ -34,8 +34,9 @@ with sync_playwright() as p:
     ev(pg, 'readInput = () => [0, 0]; rivals.forEach(r => { r.x += 80; r.think = 99; }); B.vx = B.vz = 0; B.rT = B.r = 24.5 / M_PER_R; G.t = .05'); pg.wait_for_timeout(2800)
     check('quiz shown', ev(pg, '!!document.querySelector(".quiz")'))
     pg.click('.quiz button[data-n="0"]'); pg.wait_for_timeout(400); pg.click('#qNext'); pg.wait_for_timeout(1200)
-    r = ev(pg, '[document.querySelector(".rank .L").textContent, document.querySelector("#resM").textContent]')
-    check('quiz bonus -> rank A', r[0] == 'A' and r[1].startswith('25,5'), r); pg.close()
+    # (the ball may still swallow something next to it in its last frame, so the size is checked loosely)
+    r = ev(pg, '[document.querySelector(".rank .L").textContent, parseFloat(document.querySelector("#resM").textContent.replace(",", ".")), document.querySelector(".rank small").textContent]')
+    check('quiz bonus -> rank A', r[0] == 'A' and 25.5 <= r[1] < 30 and '+1 m' in r[2], r); pg.close()
 
     # 4. swallowed by Cache Lá -> rank D, no question
     pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)

@@ -34,7 +34,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 - **Đâm vào thứ quá to** thì bị nảy ra. Từ 10 m trở lên, đâm mạnh sẽ làm rơi đồ và nhỏ đi một chút. Đang lướt thì không bị rơi đồ.
 - **Combo:** nuốt liên tục để giữ combo. Đủ 25 món thì vào **Chế độ cuồng** trong 6 giây: lăn nhanh hơn, hút mọi thứ nhỏ xung quanh. Sau đó cứ mỗi 50 món lại vào một lần.
 - **Lên cỡ:** thanh trên cùng cho biết cỡ tiếp theo và những món sẽ nuốt được khi đạt cỡ đó.
-- **Bộ sưu tập:** mỗi loại đồ vật nuốt được lần đầu sẽ được ghi vào bộ sưu tập (83 món), lưu qua các ván.
+- **Bộ sưu tập:** mỗi loại đồ vật nuốt được lần đầu sẽ được ghi vào bộ sưu tập (120 món), lưu qua các ván.
 - **Hướng dẫn:** lần chơi đầu tiên có hướng dẫn ngắn về cách di chuyển, có thể bỏ qua.
 - **Câu hỏi thưởng:** hết giờ có 1 câu hỏi trắc nghiệm về kỹ thuật (cache, replication, sharding, load balancing, BFS, phân khúc khách hàng...). Trả lời đúng được +1 m. Bị nuốt thì không có câu hỏi.
 
@@ -86,6 +86,8 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 
 - **Thành phố:** lưới 30 × 30 ô, mỗi ô 4 m. Các vùng xếp theo vòng tròn như một màn Katamari: đồ nhỏ, công viên và chợ ở vòng ngoài (chỗ bắt đầu), nhà ở vòng giữa, cao ốc ở trung tâm quanh quảng trường MoMo. Mỗi lần tải trang, đường sá và nhà cửa được dựng lại ngẫu nhiên.
 - **Đường:** vành đai quanh quảng trường, các trục chính và đường nội khu nhiều kiểu (vòng quanh khu nhà, ngã tư có vòng xoay, đường cong trong công viên, ngõ cụt). Có bước nối các đoạn đường bị tách rời để mạng đường luôn liền.
+- **Người và thú:** người đi dạo (cả nam lẫn nữ: cô áo dài trắng, bà ngoại đi chợ…), chó mèo, gà, bồ câu, thỏ, heo, dê, trâu, bò đi lang thang trong khu của mình. Lại gần là chúng bỏ chạy và kêu theo kiểu riêng ("Gâu gâu!", "Ò ó o!", "Ụt ịt!"…). Thỉnh thoảng gặp **hội meme**: chú ba lỗ bụng bia, bạn mặc đồ khủng long, bạn mặc đồ quả chuối, thánh sống ảo, anh gym tay to, dân văn phòng chạy deadline, bạn đang dab, cô nàng trà sữa full topping, bạn nhảy TikTok, bạn ngủ gật ôm gối, chị chốt đơn live, và **mèo của Schrödinger** (nửa sống nửa không, ngồi trong hộp có nhãn cảnh báo; nuốt vào là "mở hộp" xem mèo còn sống không). Tất cả đều là nhân vật tự nghĩ ra, không dựa trên người thật.
+- **Easter egg:** thỉnh thoảng sẽ gặp "Chiến mã xanh rêu", một chiếc SUV mini vuông vức màu xanh rêu có giá nóc đen, chạy ngoài đường hoặc đỗ trước nhà. Đây là xe nhà tác giả.
 - **Giao thông:** xe đi theo làn bên phải, giữ khoảng cách với xe trước, dừng khi bóng chắn đường. Tới ngõ cụt thì quay đầu chữ U thật sự. Người đi bộ tránh nhau.
 - **Công trình đặc biệt:** Tháp Primary, Toà nhà MoMo, Ví MoMo và Heo đất MoMo khổng lồ. Các Cache đối thủ không ăn những công trình này, để dành cho người chơi.
 - **Thiên nhiên quanh thành phố:** đồi, núi, ruộng bậc thang, hồ nước có thuyền, nền cỏ kiểu tam giác low-poly.
@@ -94,11 +96,15 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 |---|---|
 | ![Bản đồ thành phố nhìn từ trên xuống](docs/media/map-top.jpg) | ![Thành phố nhìn nghiêng](docs/media/map-city.jpg) |
 
+![Một góc chợ: chú ba lỗ, bạn khủng long, thánh sống ảo, heo con, gà con](docs/media/city-life.jpg)
+
 ## Danh mục model
 
-Tất cả model được dựng bằng code từ các khối cơ bản (hộp bo góc, trụ, cầu, mái), mỗi đỉnh mang màu riêng, không dùng texture. Hiện có 103 model. Các ảnh dưới đây không theo tỉ lệ thật: mỗi model được phóng to vừa ô của nó.
+Tất cả model được dựng bằng code từ các khối cơ bản (hộp bo góc, trụ, cầu, mái), mỗi đỉnh mang màu riêng, không dùng texture. Hiện có 140 model. Các ảnh dưới đây không theo tỉ lệ thật: mỗi model được phóng to vừa ô của nó.
 
-![Đồ ăn, đồ lặt vặt, cây cối, thú cưng, người](docs/media/models-small.png)
+![Đồ ăn, đồ lặt vặt, cây cối](docs/media/models-small.png)
+![Người và hội meme](docs/media/models-people.png)
+![Thú cưng và động vật](docs/media/models-animals.png)
 ![Xe máy, xe đạp, xích lô](docs/media/models-bikes.png)
 ![Ô tô và xe buýt](docs/media/models-cars.png)
 ![Nhà và quán xá](docs/media/models-houses.png)
