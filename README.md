@@ -45,7 +45,7 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 | Cache | Tính cách | Cách cư xử |
 |---|---|---|
 | 🔵 Xanh, 🟡 Vàng | Hiền | Chỉ lo ăn, không bao giờ đuổi bạn, thấy bạn lại gần thì né. |
-| 🟣 Tím | Thích trêu | Nhìn rất xa và chủ động đi tìm bạn, nhất là trong 30 giây đầu. Đớp 1–3 phát rồi chán, bỏ đi chơi 14–20 giây. Đuổi quá 12 giây không trúng thì cũng bỏ. Rất hiếm khi nuốt bạn (khoảng 12% mỗi lần cắn, khi nó to gấp 1,6 lần bạn trở lên). Lớn ngang bạn tới khoảng 14 m, từ khoảng 20 m thì bạn ăn được nó. |
+| 🟣 Tím | Thích trêu | Nhìn rất xa và chủ động đi tìm bạn, nhất là trong 30 giây đầu. Đớp 1–3 phát rồi chán, bỏ đi chơi 14–20 giây. Đuổi quá 12 giây không trúng thì cũng bỏ. Đôi khi nuốt luôn bạn (khoảng 22% mỗi lần cắn, khi nó to gấp 1,6 lần bạn trở lên). Lớn ngang bạn tới khoảng 14 m, từ khoảng 20 m thì bạn ăn được nó. |
 | 🟢 Lá | Ham ăn | Chủ yếu lo ăn, chỉ thỉnh thoảng đớp nếu bạn đi sát qua. Khi bạn lớn tới khoảng 60% cỡ của nó, nó coi bạn là mối nguy: đuổi cắn 1–2 lần rồi bỏ đi ăn tiếp. To nhất trong các Cache, tối đa 28 m, nên phải đạt hạng S (35 m) mới ăn được nó. |
 
 **Khi chạm nhau** (so sánh kích thước của đối thủ với bạn):
@@ -55,9 +55,16 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 | ≤ 0,8 lần | Bạn nuốt nó (hiệu ứng KO). Nó xuất hiện lại sau 7 giây ở chỗ khác. |
 | 0,8 – 1,25 lần | Nó chỉ giật đồ: vài món rơi ra, nhặt lại được. Riêng Tím làm bạn nhỏ đi 4–6% từ 5 m trở lên. |
 | 1,25 – 1,6 lần | Bị cắn: rơi đồ, nhỏ đi 8–12% (từ 10 m trở lên là 15–20%). Dưới 5 m chỉ bị giật đồ. |
-| ≥ 1,6 lần | Bị nuốt: hết ván, hạng D. Trong 10 giây đầu không ai bị nuốt. |
+| ≥ 1,6 lần | Bị nuốt: hết ván, hạng D. Riêng Tím chỉ nuốt ngẫu nhiên. Trong 10 giây đầu không ai bị nuốt. |
 
-Đang lướt, đang ở Chế độ cuồng hoặc vừa bị cắn xong (miễn nhiễm 1–1,5 giây) thì không bị cắn.
+Đang lướt, đang ở Chế độ cuồng hoặc vừa bị cắn xong (miễn nhiễm 1–1,5 giây) thì không bị cắn. Nhưng **tự lăn đâm vào** một Cache đủ to để nuốt mình (kể cả Tím) thì bị nuốt ngay, lướt hay Chế độ cuồng cũng không cứu được.
+
+**Hiệu ứng khi va chạm:**
+
+- **Bị cắn:** hai hàm răng màu của đối thủ đớp lấy quả bóng, viền màn hình loé đỏ, kèm tiếng "rắc" và rung máy. Bị giật đồ thì hàm nhỏ hơn, viền loé cam, tiếng nhẹ hơn.
+- **Va chạm** (cụng nhau mà không ai cắn ai, ví dụ khi đang lướt): ngôi sao "BỐP! / BỊCH! / UỲNH!" ở chỗ chạm, kèm tiếng thịch.
+- **Bị nuốt:** hai hàm khổng lồ khép kín cả màn hình kèm tiếng "ực" dài, rồi mở ra màn kết quả.
+- Âm thanh được tạo trực tiếp bằng Web Audio, không dùng file âm thanh. Nếu máy bật chế độ giảm chuyển động, các hiệu ứng hình được giản lược.
 
 ## Hạng và quà
 
@@ -119,6 +126,8 @@ Các thông số cân bằng chính nằm ở đầu `src/game.js`: `DUR` (thờ
 
 **Chơi ngay:** mở `index.html` bằng trình duyệt (cần mạng để tải three.js và font Lexend). Có thể đưa lên GitHub Pages như một trang tĩnh.
 
+**Đưa lên Render:** repo có sẵn `render.yaml`. Trên Render chọn **New → Blueprint**, trỏ tới repo này là xong. Render chỉ xuất bản file `index.html` thành một static site miễn phí, mỗi lần push lên `main` thì tự deploy lại. Nhớ chạy `python3 tools/build.py` và commit `index.html` sau khi sửa `src/`.
+
 **Build:** mã nguồn nằm ở `src/`. Lệnh build ghép chúng thành một file:
 
 ```bash
@@ -141,7 +150,7 @@ python3 tests/smoke.py
 - dựng thành phố và bắt đầu ván;
 - bot chơi thì bóng lớn lên;
 - hết giờ thì hiện câu hỏi thưởng, cộng +1 m và lên hạng đúng;
-- bị nuốt thì ra hạng D;
+- bị nuốt thì ra hạng D, và hiệu ứng cắn, nuốt có xuất hiện;
 - điều khiển bằng bàn phím;
 - chế độ đồ hoạ nhẹ;
 - xe quay đầu mượt, không giật.
@@ -191,6 +200,7 @@ Giả định của `sim/report.py`:
 
 ```
 index.html              bản chơi đã build (một file)
+render.yaml             cấu hình host static site trên Render
 src/
   head.html             <title>, meta, toàn bộ CSS
   body.html             khung HTML: HUD, các bảng, nút

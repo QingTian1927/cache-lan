@@ -39,9 +39,13 @@ with sync_playwright() as p:
 
     # 4. swallowed by Cache Lá -> rank D, no question
     pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)
-    ev(pg, "readInput = () => [0, 0]; G.t = 40; const rv = rivals.find(r => r.k === 3); rv.r = rv.rT = B.r * 1.9; rv.think = 99; rv.x = B.x + .2; rv.z = B.z;")
+    ev(pg, "window.__fx = []; const of = fxSpawn; fxSpawn = (...a) => { __fx.push(a[0]); return of(...a); };")
+    ev(pg, "readInput = () => [0, 0]; G.t = 40; rivals.forEach(r => { r.think = 99; r.x += 60; }); const t = rivals.find(r => r.k === 2); t.r = t.rT = B.r * 1.4; t.x = B.x + .2; t.z = B.z;")
+    pg.wait_for_function('() => __ev("__fx.length > 0")', timeout=8000); pg.wait_for_timeout(1600)
+    ev(pg, "rivals.find(r => r.k === 2).x += 60; B.inv = 0; const rv = rivals.find(r => r.k === 3); rv.r = rv.rT = B.r * 1.9; rv.x = B.x + .2; rv.z = B.z;")
     pg.wait_for_timeout(3800); r = ev(pg, '[G.mode, !!G.dead, document.querySelector(".rank .L") && document.querySelector(".rank .L").textContent]')
-    check('swallowed -> D', r == ['end', True, 'D'], r); pg.close()
+    check('swallowed -> D', r == ['end', True, 'D'], r)
+    fx = ev(pg, '__fx'); check('hit effects (bite jaws, gulp)', any(f.startswith('bite') for f in fx) and 'gulp' in fx and not errs, fx); pg.close()
 
     # 5. keyboard on a desktop: Enter starts, Esc pauses and resumes
     pg, errs = page(1280, 800); pg.keyboard.press('Enter'); pg.wait_for_timeout(3200); a = ev(pg, 'G.mode')

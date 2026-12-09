@@ -322,6 +322,36 @@ body.danger::before{content:"";position:fixed;inset:0;border:7px solid var(--red
 .panel p.why{min-height:20px;margin:20px 2px 8px;font-size:15px;line-height:1.45;color:var(--ink)}
 .why .okc{color:#1f8f57}.why .noc{color:#d63c41}
 @media (hover:hover) and (pointer:fine){.quiz button:not(:disabled):hover{background:#eeeaf6}}
+/* hits */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+#fx .hurt{position:absolute;inset:0;box-shadow:inset 0 0 0 12px rgba(255,90,95,.7);animation:hurtF .42s ease-out forwards}
+#fx .hurt.small{box-shadow:inset 0 0 0 7px rgba(255,181,46,.7)}
+@keyframes hurtF{from{opacity:1}to{opacity:0}}
+#fx .bite{position:absolute;translate:-50% -50%;height:auto!important;aspect-ratio:1/.9}
+#fx .bite i,#fx .gulp i{position:absolute;left:0;right:0;display:block;background:var(--c)}
+#fx i::after{content:"";position:absolute;left:8%;right:8%;top:100%;height:var(--th,11px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath d='M5 0h14L12 16z' fill='white'/%3E%3C/svg%3E") repeat-x;background-size:calc(var(--th,11px) * 1.5) 100%;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))}
+#fx .bite i{height:calc(50% - var(--th) / 2);box-shadow:inset 0 -5px 0 rgba(0,0,0,.14)}
+#fx .bite .jt{top:0;border-radius:50% 50% 14px 14px/80% 80% 14px 14px;animation:jawT .5s cubic-bezier(.5,0,.6,1) forwards}
+#fx .bite .jb{bottom:0;border-radius:14px 14px 50% 50%/14px 14px 80% 80%;transform:scaleY(-1);animation:jawB .5s cubic-bezier(.5,0,.6,1) forwards}
+#fx .bite .jb{border-radius:50% 50% 14px 14px/80% 80% 14px 14px}
+#fx .bite .jb::after{background-position:calc(var(--th,11px) * .75) 0}
+@keyframes jawT{0%{translate:0 -60%;opacity:0}22%{opacity:1}36%{translate:0 8%}52%{translate:0 4%;opacity:1}100%{translate:0 4%;opacity:0}}
+@keyframes jawB{0%{translate:0 60%;opacity:0}22%{opacity:1}36%{translate:0 -8%}52%{translate:0 -4%;opacity:1}100%{translate:0 -4%;opacity:0}}
+#fx .bop{position:absolute;translate:-50% -50%;display:grid;place-items:center;animation:bop .5s ease-out forwards}
+#fx .bop svg{position:absolute;inset:0;width:100%;height:100%}
+#fx .bop b{position:relative;font-size:17px;font-weight:900;color:#1d1a22;letter-spacing:-.02em;rotate:-8deg}
+@keyframes bop{0%{scale:.2;opacity:0}25%{scale:1.15;opacity:1}40%{scale:1}75%{opacity:1}100%{scale:1.05;opacity:0}}
+#fx .gulp{position:absolute;inset:0;--th:44px}
+#fx .gulp::before{content:"";position:absolute;inset:0;background:#2b2438;opacity:0;animation:throat 1.9s forwards}
+@keyframes throat{0%,12%{opacity:0}18%,80%{opacity:1}100%{opacity:0}}
+#fx .gulp i{height:calc(50% - var(--th) / 2);box-shadow:inset 0 -10px 0 rgba(0,0,0,.14)}
+#fx .gulp .jt{top:0;animation:gulpT 1.9s cubic-bezier(.55,0,.4,1) forwards}
+#fx .gulp .jb{bottom:0;transform:scaleY(-1);animation:gulpB 1.9s cubic-bezier(.55,0,.4,1) forwards}
+#fx .gulp i::after{left:0;right:0}
+#fx .gulp .jb::after{background-position:calc(var(--th) * .75) 0}
+@keyframes gulpT{0%{translate:0 -100%}18%{translate:0 0}24%{translate:0 -5%}30%{translate:0 0}80%{translate:0 0;opacity:1}100%{translate:0 0;opacity:0}}
+@keyframes gulpB{0%{translate:0 100%}18%{translate:0 0}24%{translate:0 5%}30%{translate:0 0}80%{translate:0 0;opacity:1}100%{translate:0 0;opacity:0}}
+#fx .gulp.calm i{animation:none;opacity:.9}
 </style>
 
 </head>
@@ -1297,6 +1327,7 @@ const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat 
 const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
 // what happens when a rival and you touch, by how big it is next to you
 const BITE_Q = 1.25, SWALLOW_Q = 1.6, GRACE = 10;   // no swallowing in the first 10 seconds
+const canSwallow = rv => rv.r / B.r >= SWALLOW_Q;   // big enough to swallow you whole (Tím too, though it mostly just teases)
 const relOf = rv => { const q = rv.r / B.r; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
 function makeBall(color, dark) {
   const ballG = new THREE.Group(), rollG = new THREE.Group(); ballG.add(rollG); world.add(ballG);
@@ -1357,6 +1388,12 @@ function tone(f, dur = .09, type = 'sine', vol = .12, slide = 1.5, delay = 0) {
   const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t0 + dur);
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0008, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + .03);
 }
+function noise(dur = .1, vol = .1, freq = 1200, type = 'bandpass', delay = 0) {
+  if (!G.sound) return; const a = ac(); if (!a) return; const t0 = a.currentTime + delay, n = Math.ceil(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = buf; f.type = type; f.frequency.value = freq; f.Q.value = .8;
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0008, t0 + dur); src.connect(f).connect(g).connect(a.destination); src.start(t0); src.stop(t0 + dur + .02);
+}
 const sfx = {
   eat(s, combo) { const now = performance.now(); if (now - lastBlip < 50) return; lastBlip = now; const f = (1000 / (1 + s * 2.2)) * Math.pow(1.03, Math.min(combo, 24)); tone(f, .08 + s * .05, 'triangle', .1 + Math.min(.08, s * .05), 1.9); },
   bump() { tone(140, .16, 'sine', .22, .55); },
@@ -1366,6 +1403,14 @@ const sfx = {
   dash() { tone(300, .22, 'sawtooth', .06, 3.2); },
   chomp() { tone(220, .3, 'square', .08, .4); [880, 1175].forEach((f, k) => tone(f, .15, 'triangle', .1, 1.02, .12 + k * .08)); },
   ouch() { tone(420, .25, 'sawtooth', .07, .35); },
+  // a real bite: jaws snap, a crunch, a low thud
+  bite() { tone(760, .05, 'square', .07, .45); noise(.14, .32, 1800, 'bandpass', .02); tone(120, .22, 'sine', .3, .45, .02); tone(420, .22, 'sawtooth', .05, .4, .09); },
+  // a nip (they only grab some of your stuff): a lighter snap and a rustle
+  nip() { tone(900, .04, 'square', .05, .5); noise(.09, .18, 2600, 'bandpass', .02); tone(240, .12, 'sine', .14, .6, .02); },
+  // two caches knock into each other
+  thud(k = 1) { tone(130, .18, 'sine', .22 + .1 * k, .45); noise(.07, .14 * k, 500, 'lowpass'); },
+  // swallowed whole: a snap, then a long gulp sliding down, then a boom
+  gulp() { tone(700, .06, 'square', .08, .4); noise(.18, .3, 900, 'bandpass', .03); [0, .13, .26].forEach((d, k) => tone(520 - k * 110, .16, 'sine', .2, .45, .12 + d)); tone(80, .6, 'sine', .32, .5, .5); noise(.4, .12, 300, 'lowpass', .5); },
   tick(loud) { tone(loud ? 1250 : 990, .04, 'square', loud ? .035 : .02, 1); },
   end() { [784, 659, 523, 784].forEach((f, k) => tone(f, .2, 'triangle', .12, 1, k * .11)); }
 };
@@ -1645,12 +1690,12 @@ function bitten(rv, kind) {
   const mNow = B.rT * M_PER_R; if (kind === 'bite' && mNow < 5) kind = 'light';
   // a same-size rival nips you: things fly off (you can pick them up again). A bigger one bites: you shrink as well
   if (B.inv > 0 || B.fever > 0 || B.dash > 0) return; B.inv = kind === 'light' ? 1 : 1.5;
-  rv.bitesLeft--; rv.tired = 3;
+  rv.bitesLeft--; rv.tired = 3; fxBite(rv, kind !== 'light' || (rv.pers === 'tease' && mNow >= 5));
   if (rv.bitesLeft <= 0) { rv.tired = rv.pers === 'tease' ? rnd(14, 20) : 25; rv.bitesLeft = bitesFor(rv); rv.seekT = 0; if (rv.threat) rv.threatDone = true; // had its fun: off to eat for a while
     setTimeout(() => { if (rv.alive && G.mode === 'play') shoutAt(rv.x, rv.r * 2.2, rv.z, rv.pers === 'tease' ? pick(['Chán rồi, đi chơi đây!', 'Bye bye~', 'Mai chơi tiếp nha!']) : pick(['Thôi đi ăn tiếp', 'Đói quá!', 'Măm măm tiếp~'])); }, 900); }
   if (kind === 'light') {
     const n = Math.min(Math.round(6 + B.r * 2), B.items.length); knockOff(B, n);
-    sfx.bump(); buzz([20, 20]); G.shake = .2;
+    sfx.nip(); buzz([20, 20]); G.shake = .2;
     shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Nhả ra!', 'Của tao!', 'Hí hí!'])); rv.near = false;
     if (rv.pers === 'tease' && mNow >= 5) {   // the teaser's nip stings a little: you lose a bit of size too
       const m0 = B.rT * M_PER_R; B.rT = Math.max(R0, B.rT * (1 - rnd(.04, .06))); const lost = m0 - B.rT * M_PER_R;
@@ -1663,17 +1708,43 @@ function bitten(rv, kind) {
   const m0 = B.rT * M_PER_R; B.rT = Math.max(R0, B.rT * (1 - (m0 < BIG_M ? rnd(.08, .12) : rnd(.15, .2)))); const lost = m0 - B.rT * M_PER_R;
   floatLabel('- ' + lost.toLocaleString('vi-VN', {maximumFractionDigits: 1}) + ' m', true, false, 'loss');
   rv.rT = Math.sqrt(rv.rT * rv.rT + GROW * .3 * n * .1) + lost / M_PER_R * .5;   // it gets fatter on what it took
-  sfx.ouch(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2;
+  sfx.bite(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2;
   shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!', 'Chậm quá!'])); rv.near = false;
 }
 // a rival 1.6x your size or more swallows you whole: the game ends there, rank D
 function swallowed(rv) {
   if (G.mode !== 'play') return; G.dead = rv;
   B.ballG.visible = false; B.blob.visible = false; rv.rT = Math.sqrt(rv.rT * rv.rT + B.rT * B.rT * .5);
-  sfx.chomp(); buzz([80, 40, 120]); G.slow = 1.2; G.punch = .5; G.shake = .4;
+  sfx.gulp(); fxSwallow(rv); buzz([80, 40, 160]); G.slow = 1.2; G.punch = .5; G.shake = .5;
   callout('BỊ NUỐT!', '', true); shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Ngon quá!', 'Măm măm!', 'Cảm ơn nha!']));
   const [x, y] = screenOf(B.x, B.r, B.z); if (!CALM) for (let k = 0; k < 18; k++) sparkle(x, y, true, 120, 90);
   endGame();
+}
+
+/* ---------------- hits: jaws on a bite, a comic BỐP on a knock, a screen-sized gulp when you are swallowed ---------------- */
+const fxLayer = document.createElement('div'); fxLayer.id = 'fx'; document.body.appendChild(fxLayer);
+const JAWS = c => `<i class="jt" style="--c:${c}"></i><i class="jb" style="--c:${c}"></i>`;   // two jaws in the rival's colour, with a row of teeth each
+function fxSpawn(cls, html, x, y, w, life) {
+  const el = document.createElement('div'); el.className = cls; el.innerHTML = html;
+  if (x != null) { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = el.style.height = w + 'px'; }
+  fxLayer.appendChild(el); setTimeout(() => el.remove(), life); return el;
+}
+function hurtFlash(kind) { const f = fxSpawn('hurt ' + kind, '', null, null, 0, 450); }
+function fxBite(rv, strong) {
+  const [x, y] = screenOf(B.x, B.r, B.z), [, y2] = screenOf(B.x, B.r * 2, B.z), w = Math.max(84, Math.min(190, Math.abs(y - y2) * 2.2)) * (strong ? 1.1 : .85);
+  hurtFlash(strong ? 'big' : 'small');
+  if (!CALM) { const el = fxSpawn('bite' + (strong ? ' big' : ''), JAWS(RIVALS[rv.k][1]), x, y, w, 520); el.style.setProperty('--th', Math.round(w * .16) + 'px'); }
+  if (!CALM) for (let k = 0; k < (strong ? 9 : 5); k++) sparkle(x, y, false, strong ? 70 : 45, 30);
+}
+function fxBump(rv, nx, nz) {
+  const now = G.clock; if (now - (rv.bumpAt || -9) < .45) return; rv.bumpAt = now;
+  const px = B.x + nx * B.r, pz = B.z + nz * B.r, [x, y] = screenOf(px, B.r * .7, pz);
+  sfx.thud(Math.min(1.5, rv.r / B.r)); buzz(15);
+  if (!CALM) fxSpawn('bop', `<svg viewBox="0 0 100 100"><path d="M50 4L60 32 90 18 72 44 98 56 66 62 74 94 50 72 26 94 34 62 2 56 28 44 10 18 40 32Z" fill="#ffb52e" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg><b>${pick(['BỐP!', 'BỊCH!', 'UỲNH!'])}</b>`, x, y, 84, 520);
+}
+function fxSwallow(rv) {
+  hurtFlash('big');
+  fxSpawn('gulp' + (CALM ? ' calm' : ''), JAWS(RIVALS[rv.k][1]), null, null, 0, 1900);
 }
 
 /* ---------------- juice: callouts, collection, little pops ---------------- */
@@ -1859,16 +1930,19 @@ function ballsMeet() {
     if (d > rr * .92) continue;
     const rel = relOf(rv), safe = B.inv > 0 || B.fever > 0 || B.dash > 0;
     if (rel === 'prey') { eatRival(rv); continue; }
+    // you rolled straight into something that can swallow you: no dash, frenzy or grace saves you from that
+    { const nx = dx / (d || 1), nz = dz / (d || 1), into = B.vx * nx + B.vz * nz;
+      if (canSwallow(rv) && into > .8 + B.r * .4 && G.t < DUR - GRACE) { if (rv.pers === 'tease') shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Tự dâng tới miệng!', 'Ơ, mời à? Măm!'])); swallowed(rv); return; } }
     if (!safe) {
       if (rel === 'eat' && G.t < DUR - GRACE) { swallowed(rv); return; }
-        if (rv.pers === 'tease' && rv.r / B.r >= SWALLOW_Q && G.t < DUR - GRACE && Math.random() < .12) { shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Chán quá, nuốt luôn!', 'Ực! Lỡ mồm~', 'Hết trò rồi, măm!'])); swallowed(rv); return; }   // Tím: bored enough, it gulps you down (rarely)
-      bitten(rv, rel === 'even' ? 'light' : 'bite');
+        if (rv.pers === 'tease' && canSwallow(rv) && G.t < DUR - GRACE && Math.random() < .22) { shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Chán quá, nuốt luôn!', 'Ực! Lỡ mồm~', 'Hết trò rồi, măm!'])); swallowed(rv); return; }   // Tím: bored enough, it gulps you down (rarely)
+      const inv0 = B.inv; bitten(rv, rel === 'even' ? 'light' : 'bite'); rv.bitNow = B.inv > 0 && inv0 <= 0;
     }
     // otherwise (or after a bite) the two bounce apart
     const nx = dx / (d || 1), nz = dz / (d || 1), over = rr * .92 - d, tot = B.r * B.r + rv.r * rv.r;
     B.x -= nx * over * rv.r * rv.r / tot; B.z -= nz * over * rv.r * rv.r / tot; rv.x += nx * over * B.r * B.r / tot; rv.z += nz * over * B.r * B.r / tot;
     const push = 3 + rv.r; B.vx -= nx * push * rv.r / (B.r + rv.r) * 2; B.vz -= nz * push * rv.r / (B.r + rv.r) * 2; rv.vx += nx * push * .6; rv.vz += nz * push * .6;
-    if (B.inv <= 0 && rel === 'even') { sfx.bump(); G.shake = .15; }
+    if (!rv.bitNow) { fxBump(rv, nx, nz); G.shake = Math.max(G.shake || 0, .15); } rv.bitNow = false;
   }
 }
 
@@ -1899,7 +1973,7 @@ function update(dt) {
   for (const rv of rivals) { const [ax, az] = (playing && !G.tut) || G.mode === 'end' ? rivalAI(rv, dt) : [0, 0]; physics(rv, ax, az, dt, playing); }
   if (playing && !G.tut) ballsMeet();
   // a rival that could swallow you is close: red screen edge and a heartbeat
-  { const near = playing && !G.tut && rivals.some(rv => rv.alive && relOf(rv) === 'eat' && Math.hypot(rv.x - B.x, rv.z - B.z) < rv.r + B.r + 5);
+  { const near = playing && !G.tut && rivals.some(rv => rv.alive && canSwallow(rv) && Math.hypot(rv.x - B.x, rv.z - B.z) < rv.r + B.r + 5);
     if (near !== G.dangerOn) { G.dangerOn = near; document.body.classList.toggle('danger', near); }
     if (near && G.clock - (G.beatAt || 0) > .55) { G.beatAt = G.clock; tone(70, .12, 'sine', .25, .8); tone(60, .1, 'sine', .2, .8, .14); } }
   // respawn eaten rivals far from you, small again
@@ -1995,7 +2069,7 @@ function hud() {
     if (edge) y = Math.min(bot, Math.max(top + 14, y));
     rv.tag.hidden = G.mode === 'title'; rv.tag.classList.toggle('edge', edge);
     const hw = (rv.tag.offsetWidth || 120) / 2 + 6; x = Math.min(W - hw, Math.max(hw, x));
-    const rel = relOf(rv), prey = rel === 'prey', danger = rel === 'bite', deadly = rel === 'eat', txt = `${rv.name} · ${fmtM(rv.rT)}`;
+    const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, txt = `${rv.name} · ${fmtM(rv.rT)}`;
     if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
     rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
     rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;

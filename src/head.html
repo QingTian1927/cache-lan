@@ -317,4 +317,34 @@ body.danger::before{content:"";position:fixed;inset:0;border:7px solid var(--red
 .panel p.why{min-height:20px;margin:20px 2px 8px;font-size:15px;line-height:1.45;color:var(--ink)}
 .why .okc{color:#1f8f57}.why .noc{color:#d63c41}
 @media (hover:hover) and (pointer:fine){.quiz button:not(:disabled):hover{background:#eeeaf6}}
+/* hits */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+#fx .hurt{position:absolute;inset:0;box-shadow:inset 0 0 0 12px rgba(255,90,95,.7);animation:hurtF .42s ease-out forwards}
+#fx .hurt.small{box-shadow:inset 0 0 0 7px rgba(255,181,46,.7)}
+@keyframes hurtF{from{opacity:1}to{opacity:0}}
+#fx .bite{position:absolute;translate:-50% -50%;height:auto!important;aspect-ratio:1/.9}
+#fx .bite i,#fx .gulp i{position:absolute;left:0;right:0;display:block;background:var(--c)}
+#fx i::after{content:"";position:absolute;left:8%;right:8%;top:100%;height:var(--th,11px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cpath d='M5 0h14L12 16z' fill='white'/%3E%3C/svg%3E") repeat-x;background-size:calc(var(--th,11px) * 1.5) 100%;filter:drop-shadow(0 1px 0 rgba(0,0,0,.18))}
+#fx .bite i{height:calc(50% - var(--th) / 2);box-shadow:inset 0 -5px 0 rgba(0,0,0,.14)}
+#fx .bite .jt{top:0;border-radius:50% 50% 14px 14px/80% 80% 14px 14px;animation:jawT .5s cubic-bezier(.5,0,.6,1) forwards}
+#fx .bite .jb{bottom:0;border-radius:14px 14px 50% 50%/14px 14px 80% 80%;transform:scaleY(-1);animation:jawB .5s cubic-bezier(.5,0,.6,1) forwards}
+#fx .bite .jb{border-radius:50% 50% 14px 14px/80% 80% 14px 14px}
+#fx .bite .jb::after{background-position:calc(var(--th,11px) * .75) 0}
+@keyframes jawT{0%{translate:0 -60%;opacity:0}22%{opacity:1}36%{translate:0 8%}52%{translate:0 4%;opacity:1}100%{translate:0 4%;opacity:0}}
+@keyframes jawB{0%{translate:0 60%;opacity:0}22%{opacity:1}36%{translate:0 -8%}52%{translate:0 -4%;opacity:1}100%{translate:0 -4%;opacity:0}}
+#fx .bop{position:absolute;translate:-50% -50%;display:grid;place-items:center;animation:bop .5s ease-out forwards}
+#fx .bop svg{position:absolute;inset:0;width:100%;height:100%}
+#fx .bop b{position:relative;font-size:17px;font-weight:900;color:#1d1a22;letter-spacing:-.02em;rotate:-8deg}
+@keyframes bop{0%{scale:.2;opacity:0}25%{scale:1.15;opacity:1}40%{scale:1}75%{opacity:1}100%{scale:1.05;opacity:0}}
+#fx .gulp{position:absolute;inset:0;--th:44px}
+#fx .gulp::before{content:"";position:absolute;inset:0;background:#2b2438;opacity:0;animation:throat 1.9s forwards}
+@keyframes throat{0%,12%{opacity:0}18%,80%{opacity:1}100%{opacity:0}}
+#fx .gulp i{height:calc(50% - var(--th) / 2);box-shadow:inset 0 -10px 0 rgba(0,0,0,.14)}
+#fx .gulp .jt{top:0;animation:gulpT 1.9s cubic-bezier(.55,0,.4,1) forwards}
+#fx .gulp .jb{bottom:0;transform:scaleY(-1);animation:gulpB 1.9s cubic-bezier(.55,0,.4,1) forwards}
+#fx .gulp i::after{left:0;right:0}
+#fx .gulp .jb::after{background-position:calc(var(--th) * .75) 0}
+@keyframes gulpT{0%{translate:0 -100%}18%{translate:0 0}24%{translate:0 -5%}30%{translate:0 0}80%{translate:0 0;opacity:1}100%{translate:0 0;opacity:0}}
+@keyframes gulpB{0%{translate:0 100%}18%{translate:0 0}24%{translate:0 5%}30%{translate:0 0}80%{translate:0 0;opacity:1}100%{translate:0 0;opacity:0}}
+#fx .gulp.calm i{animation:none;opacity:.9}
 </style>
