@@ -1,0 +1,1984 @@
+'use strict';
+/* ============================================================================================
+   CACHE LĂN — a Katamari-style booth game. A tiny pink Cache rolls through a low-poly MoMo City
+   and swallows everything smaller than itself. 60 seconds, drag to roll, grow as big as you can.
+   ============================================================================================ */
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cachelan-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('cachelan-' + k, JSON.stringify(v)); } catch (e) {} }
+};
+if (location.hash === '#reset') ['best', 'elig', 'claim', 'seen'].forEach(k => { try { localStorage.removeItem('cachelan-' + k); } catch (e) {} });
+if (!window.THREE) { document.body.insertAdjacentHTML('beforeend', '<div class="err">Không tải được thư viện 3D. Kiểm tra mạng rồi tải lại trang nhé.</div>'); throw new Error('three missing'); }
+
+const LITE = (() => { if (location.hash === '#lite') return true; if (location.hash === '#full') return false; const v = store.get('gfx', null); if (v) return v === 'lite'; return (navigator.deviceMemory || 8) <= 4; })();
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TD_LOCK = '{{LOCK}}', TD_KEYS = '{{KEYS}}', TD_KEYS_W = '{{KEYSW}}';
+
+/* ---------------- tuning ---------------- */
+const DUR = 60;                 // seconds per run
+const R0 = .3;                  // starting radius (1 world unit = 2.5 m, so the ball starts 1,5 m across)
+const EAT = .8;                 // you can swallow anything whose footprint radius is at most EAT x your radius
+let GROW = .34;              // r² += GROW · s²  (area-like growth: feels fast early, still rewarding late)
+const M_PER_R = 5;              // diameter in metres = r · 5
+const CAP = LITE ? 36 : 64;     // most objects kept visibly stuck to the ball
+const TIERS = [                 // [radius, name, what it unlocks]
+  [.3, 'Cache tí hon', 'trà sữa, nón, mèo'], [.4, 'Cỡ ghế đá', 'ghế, xe máy, cây'], [.75, 'Cỡ ô tô', 'ô tô, ki-ốt'],
+  [1.44, 'Cỡ ngôi nhà', 'nhà, xe buýt'], [2.25, 'Cỡ cao ốc', 'cao ốc'], [3, 'Cỡ tháp Primary', 'tháp Primary'],
+  [4, 'Cỡ toà MoMo', 'toà nhà MoMo'], [5.5, 'Nuốt cả thành phố!', '']];
+const RANK = {S: 35, A: 25, B: 9};       // metres
+const GIFT_RANKS = ['S', 'A'];
+
+/* ---------------- renderer, scene, camera ---------------- */
+const canvas = $('#gl');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: !LITE, powerPreference: LITE ? 'low-power' : 'high-performance'});
+renderer.setPixelRatio(LITE ? 1 : Math.min(2, devicePixelRatio || 1));
+renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+// colours are written in sRGB (as designed) and converted to linear for lighting; the renderer converts back on output.
+// Light then falls off naturally: lit faces keep their colour, shaded faces get rich instead of flat and washed out
+const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+renderer.outputEncoding = THREE.sRGBEncoding;
+const SKY = new THREE.Color('#cfe9ff'); scene.background = SKY; scene.fog = new THREE.Fog(lin('#cfe9ff'), 30, 90);
+const camera = new THREE.PerspectiveCamera(42, 1, .3, 500);
+const hemi = new THREE.HemisphereLight('#e2ecf8', '#77704a', .3); scene.add(hemi);   // MoMo City's warm light: soft sky, strong low sun
+const sun = new THREE.DirectionalLight('#ffe7b8', 1.12);
+sun.castShadow = !LITE; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
+scene.add(sun, sun.target);
+const world = new THREE.Group(); scene.add(world);
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.fov = w / h < .7 ? 48 : 42; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+/* ---------------- low-poly kit: flat-shaded parts merged into one vertex-coloured geometry ---------------- */
+const MAT = LITE ? new THREE.MeshLambertMaterial({vertexColors: true}) : new THREE.MeshStandardMaterial({vertexColors: true, roughness: .88, metalness: 0, flatShading: true});
+const stdMat = (o = {}) => LITE ? new THREE.MeshLambertMaterial(o) : new THREE.MeshStandardMaterial(Object.assign({roughness: .7, metalness: 0, flatShading: true}, o));
+const PRIM = {box: new THREE.BoxGeometry(1, 1, 1), sph: new THREE.IcosahedronGeometry(1, 1), ico: new THREE.IcosahedronGeometry(1, 0)};
+const cylG = {}, coneG = {};
+const cyl = seg => cylG[seg] || (cylG[seg] = new THREE.CylinderGeometry(1, 1, 1, seg));
+const coneGeo = seg => coneG[seg] || (coneG[seg] = new THREE.ConeGeometry(1, 1, seg));
+const _c = new THREE.Color(), _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s3 = new THREE.Vector3();
+function part(geo, color, p, r, s) {
+  const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+  _m4.compose(_v.set(p[0], p[1], p[2]), _q.setFromEuler(_e.set(r[0], r[1], r[2])), _s3.set(s[0], s[1], s[2])); g.applyMatrix4(_m4);
+  Object.keys(g.attributes).forEach(k => { if (k !== 'position') g.deleteAttribute(k); });
+  const n = g.attributes.position.count, col = new Float32Array(n * 3); _c.set(color).convertSRGBToLinear();
+  for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function merge(parts) {
+  const total = parts.reduce((t, g) => t + g.attributes.position.count, 0), pos = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let o = 0; parts.forEach(g => { pos.set(g.attributes.position.array, o * 3); col.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; g.dispose(); });
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeVertexNormals(); out.computeBoundingSphere(); return out; // non-indexed: one normal per face, so it reads flat and faceted
+}
+// helpers: positions are part centres, sizes are full extents
+const Bx = (w, h, d, x, y, z, c, ry = 0, rx = 0, rz = 0) => part(PRIM.box, c, [x, y, z], [rx, ry, rz], [w, h, d]);
+const Cy = (rt, h, x, y, z, c, seg = 8, rx = 0, rz = 0, rb = rt) => { const g = new THREE.CylinderGeometry(rt, rb, 1, seg); const p = part(g, c, [x, y, z], [rx, 0, rz], [1, h, 1]); g.dispose(); return p; };
+const Co = (r, h, x, y, z, c, seg = 6, ry = 0) => part(coneGeo(seg), c, [x, y, z], [0, ry, 0], [r, h, r]);
+const Sp = (rx, ry, rz, x, y, z, c, low = false) => part(low ? PRIM.ico : PRIM.sph, c, [x, y, z], [0, 0, 0], [rx, ry, rz]);
+const wheel = (r, x, y, z, w = .05) => Cy(r, w, x, y, z, '#2b2438', 8, Math.PI / 2);
+const prism = (len, w, h, x, y, z, c) => { const g = new THREE.CylinderGeometry(1, 1, 1, 3); const p = part(g, c, [x, y, z], [0, 0, Math.PI / 2], [h, len, w * .58]); g.dispose(); return p; };
+
+/* rounded, bevelled boxes (the MoMo City look): soft corners that catch the light. Light graphics fall back to plain boxes */
+const RBG = {};
+function rboxGeo(w, h, d, r) {
+  const bs = LITE ? 0 : Math.min(.06, h / 5, r * .7), bv = bs / .8;
+  r = Math.max(.001, Math.min(r, w / 2 - bs - .002, d / 2 - bs - .002));
+  const key = [w, h, d, r].map(v => v.toFixed(3)).join();
+  if (RBG[key]) return RBG[key];
+  if (LITE) return RBG[key] = new THREE.BoxGeometry(w, h, d);
+  const W0 = w - 2 * bs, D0 = d - 2 * bs, s = new THREE.Shape(), x = -W0 / 2 + r, y = -D0 / 2 + r, W = W0 - 2 * r, D = D0 - 2 * r;
+  s.moveTo(x, y - r); s.lineTo(x + W, y - r); s.quadraticCurveTo(x + W + r, y - r, x + W + r, y); s.lineTo(x + W + r, y + D); s.quadraticCurveTo(x + W + r, y + D + r, x + W, y + D + r); s.lineTo(x, y + D + r); s.quadraticCurveTo(x - r, y + D + r, x - r, y + D); s.lineTo(x - r, y); s.quadraticCurveTo(x - r, y - r, x, y - r);
+  const g = new THREE.ExtrudeGeometry(s, {depth: Math.max(.001, h - 2 * bv), bevelEnabled: bs > 0, bevelThickness: bv, bevelSize: bs, bevelSegments: 1, curveSegments: 2});
+  g.rotateX(-Math.PI / 2); g.center(); return RBG[key] = g;
+}
+// tiny parts are not worth the bevel: they stay plain boxes (keeps thousands of small things cheap to draw)
+const Rb = (w, h, d, x, y, z, c, r = .06, ry = 0, rx = 0, rz = 0) => Math.max(w, h, d) < .3 ? part(PRIM.box, c, [x, y, z], [rx, ry, rz], [w, h, d]) : part(rboxGeo(w, h, d, r), c, [x, y, z], [rx, ry, rz], [1, 1, 1]);
+// a gable roof: a bevelled triangular prism, ridge along x
+const GBG = {};
+function gableGeo(w, h, d) {
+  const key = [w, h, d].join(); if (GBG[key]) return GBG[key];
+  const s = new THREE.Shape(); s.moveTo(-d / 2, 0); s.lineTo(d / 2, 0); s.lineTo(0, h); s.lineTo(-d / 2, 0);
+  const b = LITE ? 0 : .05, g = new THREE.ExtrudeGeometry(s, {depth: w - 2 * b, bevelEnabled: !LITE, bevelThickness: b, bevelSize: b, bevelSegments: 1});
+  g.translate(0, 0, -(w - 2 * b) / 2); g.rotateY(Math.PI / 2); return GBG[key] = g;
+}
+const Gb = (w, h, d, x, y, z, c, ry = 0) => part(gableGeo(w, h, d), c, [x, y, z], [0, ry, 0], [1, 1, 1]);
+const Cyl = (r, h, x, y, z, c, seg = 12, rx = 0, rz = 0, rb = r) => { const g = new THREE.CylinderGeometry(r, rb, 1, LITE || Math.max(r, rb) < .065 ? Math.min(seg, 6) : Math.max(r, rb) < .12 ? Math.min(seg, 8) : seg); const p = part(g, c, [x, y, z], [rx, 0, rz], [1, h, 1]); g.dispose(); return p; };
+const SPH = new THREE.IcosahedronGeometry(1, 2);
+const Ball = (rx, ry, rz, x, y, z, c) => { const m = Math.max(rx, ry, rz); return part(LITE || m < .3 ? PRIM.ico : m < .45 ? PRIM.sph : SPH, c, [x, y, z], [0, 0, 0], [rx, ry, rz]); };
+
+/* ---------------- what the city is made of ----------------
+   s: footprint radius (swallow test + collision), h: height, cat: group name for the results screen.
+   Models face +z (doors, shop fronts) and vehicles drive towards +x */
+const P = {pink: '#f95396', momo: '#a50064', white: '#ffffff', cream: '#fff6e6', ink: '#2b2438', grey: '#8c93a3', dark: '#4a4f5c', leaf: '#5fb85a', leaf2: '#7cc96a', leafD: '#3f9a4f', trunk: '#8a5a3a', wood: '#c9905d', glass: '#a9d8ff', glassD: '#7fb8e6', sand: '#f1e3c4', orange: '#ff8a3d', yellow: '#ffc531', cyan: '#22b8cf', blue: '#2f7bff', red: '#e5484d', skin: '#f2c7a0', skin2: '#c98b62', hair: '#3a2a24', tire: '#2f2b38', glow: '#ffe48a', tail: '#ff4d5e', podium: '#efe7da', lot: '#e8dcc6'};
+const ROOFS = ['#e8503f', '#f08a1c', '#d63f6e', '#2f74e0', '#e0489a', '#8452d8'];
+const KINDS = {};
+function kind(id, label, cat, s, h, build) { KINDS[id] = {id, label, cat, s, h, geo: merge(build()), _parts: build}; }
+
+// small things
+kind('cup', 'Ly trà sữa', 'đồ ăn vặt', .08, .26, () => [Cyl(.055, .16, 0, .08, 0, '#f3e2c7', 10, 0, 0, .045), Cyl(.05, .035, 0, .025, 0, '#5b3a29', 10), Cyl(.064, .03, 0, .175, 0, P.white, 10), Cyl(.012, .14, .02, .24, 0, P.pink, 6, 0, .25)]);
+kind('cone', 'Nón giao thông', 'đồ lặt vặt', .1, .26, () => [Rb(.2, .035, .2, 0, .018, 0, P.orange, .03), Co(.085, .22, 0, .14, 0, P.orange, 10), Cyl(.058, .04, 0, .13, 0, P.white, 10, 0, 0, .066)]);
+kind('coin', 'Đồng xu MoMo', 'đồ lặt vặt', .1, .2, () => [Cyl(.095, .035, 0, .1, 0, P.pink, 16, Math.PI / 2), Cyl(.07, .04, 0, .1, 0, '#ffd0e3', 16, Math.PI / 2), Rb(.05, .05, .044, 0, .1, 0, P.white, .015)]);
+kind('flowerP', 'Chậu hoa', 'cây cối', .1, .26, () => [Cyl(.075, .1, 0, .05, 0, '#d9774a', 8, 0, 0, .055), Ball(.075, .06, .075, 0, .14, 0, P.leaf), Ball(.035, .035, .035, .03, .2, .02, P.pink), Ball(.03, .03, .03, -.04, .19, -.02, P.yellow)]);
+kind('flowerY', 'Khóm hoa', 'cây cối', .1, .22, () => [Ball(.09, .07, .09, 0, .06, 0, P.leaf2), Ball(.035, .035, .035, .03, .13, .02, P.yellow), Ball(.03, .03, .03, -.04, .12, -.03, P.white), Ball(.03, .03, .03, 0, .12, .05, '#ff7aa8'), Ball(.028, .028, .028, -.05, .11, .04, '#b58cff')]);
+kind('banhmi', 'Ổ bánh mì', 'đồ ăn vặt', .12, .1, () => [Ball(.13, .05, .055, 0, .05, 0, '#e8b56a'), Rb(.16, .02, .03, 0, .09, 0, '#c98b3a', .01), Ball(.09, .015, .04, 0, .075, .035, '#7cc96a')]);
+kind('can', 'Lon nước', 'đồ ăn vặt', .07, .12, () => [Cyl(.035, .1, 0, .05, 0, P.red, 12), Cyl(.036, .02, 0, .06, 0, P.white, 12), Cyl(.032, .012, 0, .105, 0, '#d9d9e0', 12)]);
+kind('duck', 'Vịt cao su', 'đồ lặt vặt', .08, .14, () => [Ball(.07, .055, .055, 0, .055, 0, P.yellow), Ball(.042, .042, .042, .04, .12, 0, P.yellow), Rb(.045, .018, .035, .085, .115, 0, P.orange, .008), Ball(.008, .008, .008, .07, .135, .025, P.ink), Ball(.008, .008, .008, .07, .135, -.025, P.ink)]);
+kind('hydrant', 'Trụ cứu hoả', 'đồ lặt vặt', .1, .3, () => [Rb(.16, .035, .16, 0, .018, 0, '#c73a3a', .03), Cyl(.06, .2, 0, .13, 0, P.red, 12, 0, 0, .068), Ball(.064, .05, .064, 0, .23, 0, P.red), Cyl(.025, .16, 0, .15, 0, '#c73a3a', 8, 0, Math.PI / 2), Cyl(.02, .03, 0, .28, 0, '#c73a3a', 8)]);
+kind('bin', 'Thùng rác', 'đồ lặt vặt', .15, .34, () => [Rb(.24, .28, .24, 0, .14, 0, '#2fb874', .05), Rb(.27, .05, .27, 0, .3, 0, '#1f8f57', .05), Rb(.08, .025, .04, 0, .34, 0, '#1f8f57', .01), Rb(.12, .06, .01, 0, .18, .125, P.white, .02)]);
+kind('mailbox', 'Hòm thư', 'đồ lặt vặt', .12, .5, () => [Cyl(.025, .3, 0, .15, 0, P.dark, 8), Rb(.16, .14, .22, 0, .37, 0, P.blue, .04), Rb(.165, .02, .1, 0, .35, .06, P.white, .008), Rb(.17, .03, .23, 0, .45, 0, '#1d64e6', .03)]);
+kind('lamp', 'Cột đèn', 'đồ lặt vặt', .12, 1.4, () => [Rb(.12, .06, .12, 0, .03, 0, P.grey, .02), Cyl(.03, 1.3, 0, .68, 0, P.grey, 8, 0, 0, .042), Rb(.34, .06, .12, .12, 1.32, 0, P.grey, .03), Rb(.2, .02, .08, .17, 1.285, 0, '#fff3c4', .01)]);
+kind('tlight', 'Đèn giao thông', 'đồ lặt vặt', .12, 1.3, () => [Rb(.12, .06, .12, 0, .03, 0, P.grey, .02), Cyl(.03, 1.05, 0, .55, 0, P.grey, 8), Rb(.14, .38, .14, 0, 1.15, 0, P.tire, .04), Ball(.04, .04, .02, 0, 1.27, .07, '#ff5a5f'), Ball(.04, .04, .02, 0, 1.15, .07, '#ffc531'), Ball(.04, .04, .02, 0, 1.03, .07, '#3ddc84')]);
+kind('cat', 'Mèo', 'thú cưng', .14, .26, () => [Ball(.12, .085, .08, 0, .1, 0, '#ffb52e'), Ball(.07, .065, .065, .11, .19, 0, '#ffb52e'), Co(.025, .05, .12, .26, .03, '#ffb52e', 4), Co(.025, .05, .12, .26, -.03, '#ffb52e', 4), Cyl(.015, .16, -.13, .17, 0, '#ffb52e', 6, 0, -.6), Ball(.01, .01, .01, .17, .2, .025, P.ink), Ball(.01, .01, .01, .17, .2, -.025, P.ink)]);
+kind('dog', 'Cún', 'thú cưng', .18, .34, () => [Ball(.15, .1, .09, 0, .17, 0, P.white), Ball(.08, .075, .075, .15, .27, 0, P.white), Ball(.03, .05, .02, .15, .26, .07, '#c98b62'), Ball(.03, .05, .02, .15, .26, -.07, '#c98b62'), Cyl(.03, .1, .1, .05, .05, P.white, 6), Cyl(.03, .1, -.1, .05, .05, P.white, 6), Cyl(.03, .1, .1, .05, -.05, P.white, 6), Cyl(.03, .1, -.1, .05, -.05, P.white, 6), Ball(.025, .025, .025, .23, .27, 0, P.ink), Cyl(.015, .1, -.16, .22, 0, P.white, 6, 0, .7)]);
+const personKit = (shirt, skin, hair, pants = P.dark) => () => [Cyl(.035, .2, 0, .1, .045, pants, 8), Cyl(.035, .2, 0, .1, -.045, pants, 8), Rb(.06, .03, .05, .02, .015, .045, P.tire, .012), Rb(.06, .03, .05, .02, .015, -.045, P.tire, .012), Rb(.13, .21, .17, 0, .3, 0, shirt, .05), Ball(.07, .075, .07, 0, .47, 0, skin), Ball(.075, .045, .075, -.01, .52, 0, hair), Cyl(.025, .17, 0, .31, .1, shirt, 6, .25), Cyl(.025, .17, 0, .31, -.1, shirt, 6, -.25), Ball(.022, .022, .022, 0, .22, .12, skin), Ball(.022, .022, .022, 0, .22, -.12, skin)];
+kind('personP', 'Bạn áo hồng', 'bạn đi ké', .16, .56, personKit(P.pink, P.skin, P.hair));
+kind('personB', 'Bạn áo xanh', 'bạn đi ké', .16, .56, personKit('#32beff', P.skin2, P.hair, '#3a4a6a'));
+kind('personY', 'Bạn áo vàng', 'bạn đi ké', .16, .56, personKit(P.yellow, P.skin, '#7a4a2a', '#6a5a8a'));
+kind('bench', 'Ghế đá', 'đồ lặt vặt', .32, .4, () => [Rb(.62, .05, .2, 0, .2, 0, P.wood, .03), Rb(.62, .14, .04, 0, .33, -.08, P.wood, .02), Rb(.05, .2, .18, -.25, .1, 0, P.grey, .015), Rb(.05, .2, .18, .25, .1, 0, P.grey, .015)]);
+const wheelP = (r, x, y, z, w = .05, hub = P.white) => [Cyl(r, w, x, y, z, P.tire, 12, Math.PI / 2), Cyl(r * .5, w + .01, x, y, z, hub, 10, Math.PI / 2)];
+kind('bike', 'Xe đạp', 'xe cộ', .26, .42, () => [...wheelP(.11, -.17, .11, 0, .025, '#d9d9e0'), ...wheelP(.11, .17, .11, 0, .025, '#d9d9e0'), Rb(.34, .03, .03, 0, .2, 0, '#22b8cf', .01, 0, 0, .3), Rb(.26, .03, .03, -.02, .24, 0, '#22b8cf', .01, 0, 0, -.5), Rb(.1, .03, .06, -.08, .33, 0, P.ink, .012), Rb(.03, .03, .16, .14, .34, 0, P.ink, .01)]);
+const scooterKit = c => () => [...wheelP(.1, -.2, .1, 0, .06), ...wheelP(.1, .2, .1, 0, .06), Rb(.42, .13, .15, -.02, .2, 0, c, .05), Rb(.18, .06, .14, -.07, .3, 0, P.ink, .025), Rb(.06, .24, .08, .19, .3, 0, c, .025, 0, 0, -.25), Rb(.03, .03, .26, .22, .43, 0, P.ink, .01), Rb(.03, .04, .06, .235, .37, 0, '#fff3c4', .01)];
+kind('scooter', 'Xe máy', 'xe cộ', .3, .45, scooterKit('#e5484d'));
+kind('scooterM', 'Xe máy giao hàng MoMo', 'xe cộ', .3, .55, () => [...scooterKit(P.pink)(), Rb(.2, .17, .22, -.17, .43, 0, P.pink, .04), Rb(.21, .04, .23, -.17, .53, 0, P.white, .02)]);
+// greenery: MoMo City's three-tier pines, round trees with a couple of lumps
+kind('bush', 'Bụi cây', 'cây cối', .25, .36, () => [Ball(.25, .18, .22, 0, .16, 0, '#5fa24a'), Ball(.15, .13, .15, .12, .22, .06, '#74b85a'), Ball(.13, .11, .13, -.1, .2, -.06, '#5fa24a')]);
+const pineKit = c => () => [Cyl(.06, .3, 0, .15, 0, P.trunk, 7, 0, 0, .085), Co(.34, .5, 0, .48, 0, c, 7), Co(.27, .42, 0, .74, 0, c, 7, .45), Co(.18, .34, 0, .97, 0, c, 7, .9)];
+kind('pine', 'Cây thông', 'cây cối', .3, 1.15, pineKit('#447d58'));
+kind('pine2', 'Cây thông', 'cây cối', .3, 1.15, pineKit('#5a946a'));
+kind('tree', 'Cây xanh', 'cây cối', .4, 1.15, () => [Cyl(.07, .45, 0, .22, 0, P.trunk, 8, 0, 0, .1), Ball(.4, .34, .4, 0, .72, 0, '#4f9d4f'), Ball(.26, .22, .26, .2, .9, .1, '#6cb85a'), Ball(.22, .2, .22, -.18, .86, -.12, '#5aa84f')]);
+// street food and shops
+kind('cart', 'Xe đẩy bán hàng', 'quán xá', .42, .95, () => [...wheelP(.12, -.22, .12, .22, .04), ...wheelP(.12, -.22, .12, -.22, .04), Rb(.66, .36, .42, 0, .36, 0, P.white, .05), Rb(.68, .06, .44, 0, .57, 0, P.pink, .03), Rb(.4, .14, .03, 0, .4, .22, '#ffd0e3', .02), Cyl(.015, .32, .0, .74, 0, P.grey, 6), Co(.42, .16, 0, .95, 0, P.pink, 10), Ball(.04, .04, .04, 0, 1.04, 0, P.white)]);
+kind('kiosk', 'Ki-ốt Cache', 'quán xá', .55, 1.2, () => [Rb(1.1, .1, .95, 0, .05, 0, P.podium, .06), Rb(.95, .74, .82, 0, .46, -.02, P.white, .1), Rb(1.05, .1, .95, 0, .87, -.02, P.pink, .06), Rb(1.1, .1, .45, 0, .78, .4, P.pink, .04, 0, .35), Rb(.6, .3, .05, 0, .5, .4, P.glass, .03), Rb(.26, .22, .05, 0, .5, .42, P.yellow, .03), Rb(.5, .26, .06, 0, 1.06, -.1, P.white, .05), Rb(.38, .12, .065, 0, 1.06, -.1, P.pink, .03)]);
+// vehicles: MoMo City's car models, scaled up (body, glass cabin with a coloured roof slab, lights, wheels with hubs)
+const K = 3.4;
+const cabin = (m, x, y, L, Ht, Wd) => [Rb(L * K, Ht * K, Wd * K, x * K, y * K, 0, P.glass, .035 * K), Rb((L - .02) * K, .025 * K, (Wd - .012) * K, x * K, (y + Ht / 2 + .008) * K, 0, m, .012 * K)];
+const lights = (front, back, y, wd = .06) => [wd, -wd].flatMap(z => [Rb(.012 * K, .025 * K, .035 * K, front * K, y * K, z * K, P.glow, .004 * K), Rb(.012 * K, .022 * K, .03 * K, back * K, y * K, z * K, P.tail, .004 * K)]);
+const wheels4 = (xs, r = .05) => xs.flatMap(a => [.09, -.09].flatMap(b => wheelP(r * K, a * K, r * K, b * K, .03 * K)));
+const CAR = {
+  hatch: m => [Rb(.28 * K, .09 * K, .19 * K, 0, .085 * K, 0, m, .04 * K), ...cabin(m, -.03, .165, .16, .075, .17), ...lights(.141, -.141, .095), ...wheels4([-.085, .085])],
+  sedan: m => [Rb(.36 * K, .08 * K, .19 * K, 0, .08 * K, 0, m, .035 * K), ...cabin(m, -.02, .155, .18, .07, .17), ...lights(.181, -.181, .09), ...wheels4([-.115, .115])],
+  suv: m => [Rb(.33 * K, .13 * K, .2 * K, 0, .105 * K, 0, m, .045 * K), ...cabin(m, -.025, .2, .24, .065, .19), Rb(.2 * K, .012 * K, .012 * K, -.025 * K, .247 * K, .07 * K, P.tire, .004 * K), Rb(.2 * K, .012 * K, .012 * K, -.025 * K, .247 * K, -.07 * K, P.tire, .004 * K), ...lights(.166, -.166, .12), ...wheels4([-.1, .1], .055)],
+  van: m => [Rb(.37 * K, .2 * K, .2 * K, -.005 * K, .13 * K, 0, m, .05 * K), Rb(.1 * K, .07 * K, .205 * K, .12 * K, .185 * K, 0, P.glass, .02 * K), Rb(.17 * K, .05 * K, .206 * K, -.06 * K, .19 * K, 0, P.glass, .01 * K), Rb(.3 * K, .02 * K, .17 * K, -.03 * K, .24 * K, 0, P.white, .01 * K), ...lights(.186, -.191, .1, .07), ...wheels4([-.12, .12], .055)],
+  truck: m => [Rb(.13 * K, .1 * K, .2 * K, .15 * K, .08 * K, 0, m, .03 * K), ...cabin(m, .15, .16, .12, .065, .19), Rb(.28 * K, .2 * K, .21 * K, -.065 * K, .15 * K, 0, '#ffcfa6', .025 * K), Rb(.27 * K, .025 * K, .2 * K, -.065 * K, .257 * K, 0, m, .01 * K), Rb(.2 * K, .05 * K, .005 * K, -.065 * K, .16 * K, .107 * K, P.pink, .01 * K), ...lights(.216, -.206, .09, .07), ...wheels4([-.16, -.05, .15], .055)],
+  pickup: m => [Rb(.36 * K, .08 * K, .2 * K, 0, .075 * K, 0, m, .03 * K), ...cabin(m, .06, .155, .13, .075, .19), Rb(.16 * K, .01 * K, .17 * K, -.09 * K, .118 * K, 0, '#4a4452', .004 * K), ...[.093, -.093].map(z => Rb(.17 * K, .05 * K, .014 * K, -.09 * K, .14 * K, z * K, m, .005 * K)), Rb(.014 * K, .05 * K, .2 * K, -.172 * K, .14 * K, 0, m, .005 * K), Rb(.07 * K, .07 * K, .07 * K, -.07 * K, .158 * K, .03 * K, '#b9834f', .01 * K), ...lights(.181, -.181, .085), ...wheels4([-.11, .11], .055)]
+};
+kind('carR', 'Ô tô', 'ô tô', .6, .7, () => CAR.hatch('#e5484d'));
+kind('carB', 'Ô tô', 'ô tô', .65, .65, () => CAR.sedan('#2f7bff'));
+kind('carW', 'Ô tô', 'ô tô', .62, .85, () => CAR.suv('#f4f1ea'));
+kind('carG', 'Ô tô', 'ô tô', .6, .7, () => CAR.hatch('#2fb874'));
+kind('taxi', 'Taxi MoMo', 'ô tô', .65, .85, () => [...CAR.sedan(P.pink), Rb(.22, .1, .14, -.07, .72, 0, P.white, .04), Rb(.16, .04, .145, -.07, .72, 0, P.pink, .015)]);
+kind('van', 'Xe tải nhỏ', 'ô tô', .78, .95, () => CAR.truck('#ffb52e'));
+kind('pickup', 'Xe bán tải', 'ô tô', .65, .65, () => CAR.pickup('#ff7a1a'));
+kind('minivan', 'Xe van', 'ô tô', .66, .85, () => CAR.van('#8f7cf5'));
+kind('bus', 'Xe buýt', 'xe buýt', 1.35, 1.15, () => [Rb(2.5, .7, .8, 0, .5, 0, '#ffc531', .14), Rb(2.46, .3, .82, -.02, .7, 0, P.glass, .1), Rb(2.4, .08, .74, 0, .9, 0, P.white, .06), Rb(.06, .34, .6, 1.24, .66, 0, P.glass, .03), Rb(1.6, .06, .83, -.2, .42, 0, P.pink, .02), Rb(.5, .14, .4, -.5, .99, 0, P.white, .05), ...[.3, -.3].flatMap(z => [Rb(.04, .08, .1, 1.26, .3, z, P.glow, .02), Rb(.04, .08, .1, -1.26, .3, z, P.tail, .02)]), ...[.8, -.8].flatMap(x => [.4, -.4].flatMap(z => wheelP(.18, x, .18, z, .08)))]);
+// homes: MoMo City's chapter 2/3 house styles at street scale
+const SCL = 2.9, sc = v => v * SCL;
+const yard = () => Rb(sc(.86), .08, sc(.82), 0, .04, 0, P.lot, .12);
+const winF = (w, h, x, y, z, ry = 0) => [Rb(w + .06, h + .06, .04, x, y, z, P.white, .02, ry), Rb(w, h, .05, x + (ry ? .012 : 0), y, z + (ry ? 0 : .012), P.glass, .02, ry)];
+const gableHouse = (wall, roof, tall) => () => { const bh = sc(tall ? .58 : .42), W = sc(.58), D = sc(.52); return [yard(), Rb(W, bh, D, 0, bh / 2 + .08, -.1, wall, .1), Gb(W + .2, .75, D + .28, 0, bh + .08, -.1, roof), Rb(.24, .6, .24, .4, bh + .55, -.45, roof, .05), Rb(.34, .58, .05, -.35, .37, D / 2 - .08, '#8a5a3a', .04), ...winF(.36, .32, .35, bh * .55, D / 2 - .09), ...(tall ? winF(.36, .28, -.35, bh * .8, D / 2 - .09) : []), Rb(.5, .05, .3, -.35, .1, D / 2 + .08, P.podium, .03)]; };
+kind('houseA', 'Ngôi nhà', 'nhà', 1.15, 2.1, gableHouse('#ffffff', ROOFS[0], false));
+kind('houseB', 'Nhà hai tầng', 'nhà', 1.15, 2.6, gableHouse('#fff3e0', ROOFS[3], true));
+kind('houseC', 'Ngôi nhà', 'nhà', 1.15, 2.1, gableHouse('#ffe6ef', ROOFS[4], false));
+kind('houseF', 'Nhà vườn', 'nhà', 1.2, 2.3, () => [yard(), Rb(sc(.52), sc(.36), sc(.46), sc(-.08), sc(.18) + .08, sc(-.06), P.white, .1), part(new THREE.ConeGeometry(1, 1, 4), '#2fa36b', [sc(-.08), sc(.36) + .08 + .45, sc(-.06)], [0, Math.PI / 4, 0], [sc(.44) * 1.05, .9, sc(.44)]), Rb(.18, .5, .18, sc(.06), sc(.6), sc(-.14), '#e5484d', .04), Rb(.3, .52, .05, sc(-.08), .34, sc(.17), '#8a5a3a', .04), ...winF(.26, .24, sc(-.26), .72, sc(.17)), ...winF(.26, .24, sc(.1), .72, sc(.17)), Cyl(.08, .5, sc(.3), .3, sc(.26), P.trunk, 7), Ball(.38, .34, .38, sc(.3), .82, sc(.26), '#3f925d'), ...[0, 1, 2, 3, 4, 5, 6].map(k => Rb(.07, .28, .07, sc(-.39 + k * .13), .18, sc(.41), P.white, .02)), Rb(sc(.8), .05, .05, 0, .26, sc(.41), P.white, .02)]);
+kind('shop', 'Nhà phố bán hàng', 'quán xá', 1.2, 2.3, () => [yard(), Rb(sc(.72), sc(.5), sc(.5), 0, sc(.25) + .08, sc(-.06), '#fff1d6', .1), Rb(sc(.74), .16, sc(.52), 0, sc(.5) + .1, sc(-.06), '#e5484d', .06), Rb(sc(.5), sc(.24), .05, 0, sc(.18) + .08, sc(.19), '#3a4a6a', .05), ...[0, 1, 2, 3, 4, 5].map(k => Rb(sc(.12), .06, sc(.2), sc(-.3 + k * .12), sc(.42), sc(.3), k % 2 ? P.white : '#e5484d', .02, 0, .45)), Rb(sc(.46), sc(.16), .14, 0, sc(.7), sc(-.06), '#e5484d', .06), Rb(sc(.36), sc(.06), .16, 0, sc(.7), sc(-.06), P.white, .03), Rb(.28, .22, .28, sc(-.26), .19, sc(.36), '#b9834f', .03), Rb(.28, .22, .28, sc(.3), .19, sc(.36), '#b9834f', .03)]);
+kind('dorm', 'Ký túc xá', 'nhà', 1.2, 2.9, () => { const o = [yard(), Rb(sc(.66), sc(.74), sc(.5), 0, sc(.37) + .08, sc(-.04), '#7fb8e6', .1)]; [.3, .54].forEach(y => o.push(Rb(sc(.68), .09, sc(.52), 0, sc(y), sc(-.04), P.white, .03))); o.push(Rb(sc(.7), .15, sc(.54), 0, sc(.76), sc(-.04), P.white, .05)); for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(Rb(.32, .26, .05, sc(-.22 + c * .22), sc(.16 + r * .24), sc(.21), P.glow, .03)); o.push(Cyl(.24, .4, sc(-.18), sc(.86), sc(-.1), P.white, 12), Rb(.4, .18, .3, sc(.15), sc(.83), sc(.05), P.white, .05)); return o; });
+kind('cafe', 'Quán cà phê', 'quán xá', 1.25, 1.7, () => [Rb(2.4, .08, 2.2, 0, .04, 0, '#f3e2c7', .14), Rb(2, 1.1, 1.3, 0, .63, -.35, '#fff6e6', .12), Rb(2.1, .14, 1.4, 0, 1.24, -.35, P.wood, .06), ...[0, 1, 2, 3, 4].map(k => Rb(.4, .06, .5, -.8 + k * .4, 1.02, .42, k % 2 ? P.white : '#22b8cf', .02, 0, .45)), Rb(1.4, .55, .05, 0, .5, .31, P.glass, .04), Rb(1, .32, .12, 0, 1.48, -.1, '#22b8cf', .06), ...[-.6, .6].flatMap(x => [Cyl(.2, .04, x, .5, .8, P.white, 12), Cyl(.02, .7, x, .45, .8, P.grey, 6), Co(.38, .2, x, .9, .8, '#22b8cf', 10), Cyl(.07, .22, x - .3, .15, .8, P.wood, 8), Cyl(.07, .22, x + .3, .15, .8, P.wood, 8)])]);
+// towers: MoMo City's glass towers, Profile tower and Replica, at city scale
+const towerKit = (W, Ht, body, band, crown) => () => { const o = [Rb(W + .5, .2, W + .5, 0, .1, 0, P.podium, .12), Rb(W, Ht, W, 0, .2 + Ht / 2, 0, body, .14)]; for (let y = .9; y < Ht - .3; y += .62) o.push(Rb(W + .06, .2, W + .06, 0, .2 + y, 0, band, .1)); o.push(Rb(W * .62, .35, W * .62, 0, .2 + Ht + .17, 0, crown, .1), Cyl(.04, .7, W * .2, .2 + Ht + .65, W * .2, P.white, 6), Ball(.09, .09, .09, W * .2, .2 + Ht + 1.02, W * .2, P.glow)); return o; };
+kind('office', 'Cao ốc văn phòng', 'cao ốc', 1.8, 4.9, towerKit(2.4, 3.9, '#d6e9f7', '#7fb8e6', P.white));
+kind('office2', 'Cao ốc', 'cao ốc', 1.85, 3.9, () => [...towerKit(2.5, 3, '#ffe9d6', '#9fd0f5', '#ffd0a8')(), Rb(1.2, .5, .06, 0, 1.3, 1.26, '#ff8a3d', .05)]);
+const faceKit = (W, y, col) => { const g = new THREE.CircleGeometry(1, 20), out = [part(g, P.white, [0, y, W / 2 + .07], [0, 0, 0], [.42, .42, 1]), part(g, col, [0, y + .08, W / 2 + .085], [0, 0, 0], [.15, .15, 1])]; g.dispose(); return out; };
+kind('replica', 'Tháp Replica', 'tháp', 1.1, 3.9, () => [...towerKit(1.7, 3, '#9d8cff', P.glass, P.white)(), ...faceKit(1.7, 2.6, '#9d8cff')]);
+kind('water', 'Tháp nước', 'tháp', 1.3, 3.3, () => [...[[.7, .7], [-.7, .7], [.7, -.7], [-.7, -.7]].map(([x, z]) => Cyl(.06, 2, x, 1, z, P.grey, 8)), Rb(1.5, .08, .08, 0, 1, .7, P.grey, .03), Rb(.08, .08, 1.5, .7, 1, 0, P.grey, .03), Cyl(1, 1, 0, 2.5, 0, '#22b8cf', 18), Cyl(1.02, .12, 0, 2.2, 0, P.white, 18), Co(1.08, .5, 0, 3.25, 0, '#1b9fb5', 18), Ball(.1, .1, .1, 0, 3.55, 0, P.white)]);
+kind('primary', 'Tháp Primary', 'tháp', 2.4, 7.2, () => { const W = 2.6, Ht = 5.6, o = [Rb(W + 1.2, .35, W + 1.2, 0, .18, 0, P.podium, .2), Rb(W, Ht, W, 0, .35 + Ht / 2, 0, '#f0509e', .22)]; for (let y = 1.5; y < Ht - .2; y += .9) o.push(Rb(W + .08, .24, W + .08, 0, .35 + y, 0, P.glass, .14)); o.push(Rb(W * .6, .55, W * .6, 0, .35 + Ht + .28, 0, P.white, .14), ...faceKit(W, Ht * .84, '#f0509e')); const dish = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); o.push(part(dish, P.white, [-.45, .35 + Ht + .6, .3], [-.6, 0, 0], [.6, .6, .6])); dish.dispose(); o.push(Cyl(.06, 1, .5, .35 + Ht + 1, -.4, P.white, 6), Ball(.18, .18, .18, .5, .35 + Ht + 1.55, -.4, P.glow)); return o; });
+kind('momo', 'Toà nhà MoMo', 'toà MoMo', 3.2, 9.4, () => { const W = 4, o = [Rb(5.6, .4, 5.6, 0, .2, 0, P.podium, .3), Rb(W, 6.8, W, 0, 3.8, 0, P.pink, .3)]; for (let y = 1.3; y < 6.6; y += .9) o.push(Rb(W + .1, .28, W + .1, 0, y, 0, '#ffd0e3', .2)); o.push(Rb(3, 1.6, 3, 0, 8, 0, P.pink, .25), Rb(3.1, .2, 3.1, 0, 7.15, 0, P.white, .1), Rb(1.7, 1.5, .12, 0, 6.1, 2.1, P.white, .3)); [[-.32, 6.4], [.32, 6.4], [-.32, 5.8], [.32, 5.8]].forEach(([x, y]) => o.push(Rb(.5, .5, .14, x, y, 2.16, P.momo, .1))); o.push(Rb(1.6, 1.1, .1, 0, .95, 2.09, P.glass, .1), Rb(2.2, .14, .5, 0, 1.6, 2.2, P.white, .05), Cyl(.06, 1.4, 1, 9.5, 1, P.white, 6), Ball(.2, .2, .2, 1, 10.25, 1, P.glow)); return o; });
+/* ---- more variety: Vietnamese street life, more homes, towers, cars and bikes ---- */
+// small things
+kind('coffee', 'Cà phê sữa đá', 'đồ ăn vặt', .07, .22, () => [Cyl(.05, .15, 0, .075, 0, '#dfeefa', 10, 0, 0, .04), Cyl(.046, .09, 0, .05, 0, '#9a6a44', 10, 0, 0, .038), Rb(.04, .03, .04, .01, .13, .01, '#ffffff', .01), Cyl(.01, .12, .02, .19, 0, P.ink, 6, 0, .2)]);
+kind('cupT', 'Trà đào', 'đồ ăn vặt', .08, .26, () => [Cyl(.055, .16, 0, .08, 0, '#ffb36b', 10, 0, 0, .045), Cyl(.064, .03, 0, .175, 0, P.white, 10), Ball(.025, .02, .025, .02, .13, .045, '#ff8a3d'), Cyl(.012, .14, -.02, .24, 0, '#2fb874', 6, 0, -.25)]);
+kind('phone', 'Điện thoại MoMo', 'đồ lặt vặt', .09, .05, () => [Rb(.11, .02, .2, 0, .012, 0, P.pink, .02), Rb(.09, .005, .16, 0, .024, 0, '#2b2438', .01), Rb(.03, .004, .03, 0, .028, -.02, P.white, .005)]);
+kind('gift', 'Hộp quà', 'đồ lặt vặt', .1, .2, () => [Rb(.16, .13, .16, 0, .065, 0, P.pink, .02), Rb(.17, .02, .035, 0, .135, 0, P.white, .005), Rb(.035, .02, .17, 0, .135, 0, P.white, .005), Ball(.035, .03, .02, -.03, .16, 0, P.white), Ball(.035, .03, .02, .03, .16, 0, P.white)]);
+kind('stool', 'Ghế nhựa đỏ', 'đồ lặt vặt', .1, .24, () => [Rb(.17, .03, .17, 0, .22, 0, '#e5484d', .02), ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => Bx(.025, .21, .025, a * .065, .105, b * .065, '#d43d42', 0, b * .12, -a * .12))]);
+kind('lantern', 'Đèn lồng', 'đồ lặt vặt', .09, .28, () => [Ball(.08, .09, .08, 0, .14, 0, '#e5484d'), Cyl(.04, .03, 0, .235, 0, '#ffc531', 8), Cyl(.04, .03, 0, .05, 0, '#ffc531', 8), Cyl(.008, .05, 0, .015, 0, '#ffc531', 4)]);
+kind('ball', 'Quả bóng', 'đồ lặt vặt', .08, .16, () => [Ball(.075, .075, .075, 0, .075, 0, '#ff8a3d'), Rb(.155, .006, .006, 0, .075, 0, P.ink, .002), Rb(.006, .155, .006, 0, .075, 0, P.ink, .002)]);
+kind('kumquat', 'Cây quất', 'cây cối', .22, .55, () => [Cyl(.11, .14, 0, .07, 0, '#d9774a', 8, 0, 0, .085), Cyl(.02, .12, 0, .2, 0, P.trunk, 5), Ball(.2, .17, .2, 0, .36, 0, '#3f925d'), ...[[.12, .4, .1], [-.1, .44, .08], [.05, .3, -.15], [-.14, .33, -.06], [.02, .5, .02], [.15, .3, -.04]].map(([x, y, z]) => Ball(.03, .03, .03, x, y, z, '#ff9f1a'))]);
+// street furniture and market stalls
+kind('vending', 'Máy bán nước', 'quán xá', .42, 1.1, () => [Rb(.62, 1, .48, 0, .5, 0, '#2f7bff', .06), Rb(.42, .58, .05, -.06, .62, .24, P.glass, .03), ...[0, 1, 2].flatMap(r => [-.18, -.06, .06].map(x => Cyl(.025, .12, x, .45 + r * .18, .22, ['#e5484d', '#ffc531', '#2fb874'][r], 6))), Rb(.1, .2, .05, .23, .6, .24, P.ink, .02), Rb(.5, .08, .05, -.04, .14, .24, P.ink, .02), Rb(.64, .1, .5, 0, 1.03, 0, P.white, .04)]);
+kind('tent', 'Lều chợ', 'quán xá', .55, 1.15, () => [...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => Cyl(.025, .8, a * .45, .4, b * .45, P.grey, 6)), Rb(.9, .35, .55, 0, .3, -.1, P.wood, .03), ...['#e5484d', '#ff8a3d', '#ffc531', '#2fb874'].map((c, k) => Ball(.07, .06, .07, -.3 + k * .2, .52, -.1, c)), part(new THREE.ConeGeometry(1, 1, 4), '#ffffff', [0, .95, 0], [0, Math.PI / 4, 0], [.78, .32, .78]), part(new THREE.ConeGeometry(1, 1, 4, 1, true), '#e5484d', [0, .96, 0], [0, Math.PI / 4, 0], [.8, .3, .8])]);
+kind('fruit', 'Sạp trái cây', 'quán xá', .5, 1.2, () => [Rb(.85, .45, .5, 0, .225, 0, P.wood, .04), ...[...Array(10)].map((_, k) => Ball(.07, .065, .07, -.32 + (k % 5) * .16, .5, k < 5 ? -.1 : .1, ['#ffc531', '#e5484d', '#2fb874', '#ff8a3d', '#8f7cf5'][k % 5])), Cyl(.02, .9, .3, .65, -.2, P.grey, 6), Co(.55, .2, .3, 1.12, -.2, '#2fb874', 10), Co(.4, .14, .3, 1.15, -.2, '#ffffff', 10)]);
+kind('busStop', 'Trạm xe buýt', 'đồ lặt vặt', .75, 1.25, () => [Rb(1.4, .06, .5, 0, 1.18, 0, '#2f7bff', .04), Rb(.06, 1.15, .06, -.65, .58, -.18, P.grey, .02), Rb(.06, 1.15, .06, .65, .58, -.18, P.grey, .02), Rb(1.3, .9, .03, 0, .68, -.22, P.glass, .02), Rb(1.1, .05, .26, 0, .32, -.08, P.wood, .02), Rb(.05, .3, .2, -.45, .16, -.08, P.grey, .01), Rb(.05, .3, .2, .45, .16, -.08, P.grey, .01), Rb(.3, .3, .04, .8, 1.05, .1, '#ffc531', .05), Cyl(.03, 1, .8, .5, .1, P.grey, 6)]);
+kind('fountain', 'Đài phun nước', 'đồ lặt vặt', .95, 1.1, () => [Cyl(.95, .28, 0, .14, 0, '#e0dbcd', 20), Cyl(.82, .05, 0, .27, 0, '#7cc3e8', 20), Cyl(.12, .55, 0, .5, 0, '#e0dbcd', 10), Cyl(.42, .12, 0, .78, 0, '#e0dbcd', 14, 0, 0, .3), Cyl(.36, .03, 0, .845, 0, '#7cc3e8', 14), Cyl(.04, .3, 0, .98, 0, '#bfe7ff', 6), Ball(.09, .07, .09, 0, 1.12, 0, '#d9f2ff')]);
+kind('slide', 'Cầu trượt', 'đồ lặt vặt', .7, 1.05, () => [Rb(.36, .05, .36, -.35, .7, 0, '#ffc531', .04), ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => Cyl(.025, .95, -.35 + a * .15, .47, b * .15, '#2f7bff', 6)), Rb(.06, .03, .3, -.55, .35, 0, '#2f7bff', .01, 0, 0, 1.2), Rb(.06, .03, .3, -.6, .55, 0, '#2f7bff', .01, 0, 0, 1.2), Rb(.85, .04, .3, .15, .38, 0, '#e5484d', .02, 0, 0, -.72), Rb(.85, .1, .03, .15, .42, .15, '#e5484d', .01, 0, 0, -.72), Rb(.85, .1, .03, .15, .42, -.15, '#e5484d', .01, 0, 0, -.72), part(new THREE.ConeGeometry(1, 1, 4), '#2fb874', [-.35, 1.0, 0], [0, Math.PI / 4, 0], [.3, .3, .3])]);
+// vehicles
+kind('carSport', 'Xe thể thao', 'ô tô', .62, .55, () => [Rb(1.25, .22, .62, 0, .24, 0, '#e5484d', .1), Rb(.62, .17, .54, -.1, .42, 0, P.glass, .08), Rb(.5, .03, .5, -.12, .51, 0, '#e5484d', .02), Rb(.06, .14, .06, -.55, .41, .2, P.ink, .02), Rb(.06, .14, .06, -.55, .41, -.2, P.ink, .02), Rb(.18, .03, .62, -.56, .49, 0, '#e5484d', .01), ...[.2, -.2].flatMap(z => [Rb(.04, .05, .14, .62, .27, z, P.glow, .01), Rb(.04, .05, .12, -.62, .29, z, P.tail, .01)]), ...[.4, -.4].flatMap(x => [.3, -.3].flatMap(z => wheelP(.15, x, .15, z, .1, '#d9d9e0')))]);
+kind('carK', 'Ô tô', 'ô tô', .65, .65, () => CAR.sedan('#5b6472'));
+kind('carY', 'Ô tô', 'ô tô', .6, .7, () => CAR.hatch('#ffc531'));
+kind('suvB', 'Ô tô', 'ô tô', .62, .85, () => CAR.suv('#2c4a8a'));
+kind('ambulance', 'Xe cứu thương', 'ô tô', .66, 1.0, () => [...CAR.van('#ffffff'), Rb(1.24, .06, .69, -.02, .36, 0, '#e5484d', .02), Rb(.06, .2, .69, -.25, .6, 0, '#e5484d', .02), Rb(.2, .06, .69, -.25, .6, 0, '#e5484d', .02), Rb(.36, .08, .2, .2, .87, 0, '#e5484d', .04), Rb(.16, .085, .2, .2, .87, 0, '#2f7bff', .02)]);
+kind('icecream', 'Xe kem', 'ô tô', .7, 1.3, () => [...CAR.van('#ffd0e3'), Rb(1.26, .1, .7, -.02, .4, 0, P.pink, .03), Co(.16, .36, -.2, 1.0, 0, '#e8b56a', 8), Ball(.17, .15, .17, -.2, 1.25, 0, P.pink), Ball(.06, .05, .06, -.2, 1.38, 0, '#e5484d')].map(g => g));
+kind('pkl', 'Mô tô phân khối lớn', 'xe cộ', .34, .58, () => [...wheelP(.15, -.27, .15, 0, .09), ...wheelP(.15, .3, .15, 0, .08), Rb(.5, .2, .2, .05, .33, 0, '#e5484d', .06, 0, 0, -.12), Rb(.24, .13, .19, -.02, .46, 0, '#1d1a22', .05), Rb(.24, .05, .16, -.22, .45, 0, P.ink, .02), Rb(.2, .08, .14, -.34, .48, 0, '#e5484d', .03, 0, 0, .3), Rb(.1, .14, .16, .27, .5, 0, P.glass, .03, 0, 0, -.6), Rb(.05, .05, .08, .32, .38, 0, P.glow, .01), Rb(.03, .03, .32, .17, .56, 0, P.ink, .01), Cyl(.025, .3, .27, .27, 0, '#d9d9e0', 6, 0, -.35)]);
+kind('cyclo', 'Xích lô', 'xe cộ', .45, .95, () => [...wheelP(.17, .25, .17, .3, .04), ...wheelP(.17, .25, .17, -.3, .04), ...wheelP(.17, -.4, .17, 0, .04), Rb(.42, .1, .58, .2, .38, 0, '#2f7bff', .04), Rb(.08, .3, .58, .02, .55, 0, '#2f7bff', .04), Rb(.3, .06, .5, .2, .46, 0, '#e5484d', .02), part(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true, Math.PI / 2, Math.PI), '#ffc531', [.18, .6, 0], [Math.PI / 2, 0, 0], [.3, .6, .32]), Rb(.55, .04, .04, -.2, .4, 0, P.ink, .01), Rb(.03, .3, .03, -.38, .55, 0, P.ink, .01), Rb(.14, .04, .1, -.38, .7, 0, P.ink, .02)]);
+// homes
+const tubeHouse = (front, trim) => () => { const W = 1.35, D = 1.6, o = [Rb(W + .3, .08, D + .4, 0, .04, .1, P.lot, .08), Rb(W, 2.55, D, 0, 1.35, -.05, front, .06)];
+  o.push(Rb(W * .8, .7, .05, 0, .45, D / 2 - .02, '#9aa3b2', .03)); for (let k = 0; k < 6; k++) o.push(Rb(W * .78, .02, .06, 0, .15 + k * .11, D / 2 + .01, '#c5ccd6', .005));
+  [1.25, 2.05].forEach(y => { o.push(Rb(W + .04, .07, .4, 0, y - .3, D / 2 + .15, trim, .02), Rb(W * .7, .45, .05, 0, y, D / 2 - .02, P.glass, .03), Rb(W + .04, .2, .03, 0, y - .17, D / 2 + .34, trim, .01), Cyl(.07, .1, -W / 2 + .2, y - .2, D / 2 + .2, '#d9774a', 6), Ball(.09, .07, .09, -W / 2 + .2, y - .1, D / 2 + .2, P.leaf)); });
+  o.push(Rb(W + .04, .12, D + .04, 0, 2.66, -.05, trim, .03), Cyl(.16, .4, .3, 2.92, -.4, '#d9dde3', 10), Rb(.5, .3, .05, -.25, 2.85, D / 2 - .05, '#e5484d', .03)); return o; };
+kind('houseD', 'Nhà ống', 'nhà', 1.05, 3.1, tubeHouse('#ffd66b', P.white));
+kind('houseD2', 'Nhà ống', 'nhà', 1.05, 3.1, tubeHouse('#9be3c8', '#fff6e6'));
+kind('houseD3', 'Nhà ống', 'nhà', 1.05, 3.1, tubeHouse('#ffb3c9', P.white));
+kind('houseE', 'Biệt thự', 'nhà', 1.25, 2.0, () => [Rb(2.4, .08, 2.2, 0, .04, 0, P.lot, .12), Rb(1.9, .8, 1.4, -.15, .48, -.2, P.white, .06), Rb(1.3, .7, 1.25, .2, 1.23, -.25, '#3a3f4a', .06), Rb(1.36, .08, 1.31, .2, 1.62, -.25, P.white, .03), Rb(1.95, .08, 1.45, -.15, .9, -.2, P.white, .03), Rb(1.1, .5, .05, .2, 1.22, .39, P.glass, .03), ...[0, 1, 2, 3, 4, 5].map(k => Rb(.04, .6, .03, -.35 - k * .08, 1.22, .4, P.wood, .01)), Rb(1.1, .55, .05, -.25, .45, .51, P.glass, .03), Rb(.6, .04, .5, .65, .1, .65, '#4fb6e8', .05), Rb(.7, .05, .6, .65, .085, .65, P.white, .05)]);
+kind('houseH', 'Nhà mái ngói', 'nhà', 1.2, 1.9, () => [Rb(2.3, .08, 2.1, 0, .04, 0, P.lot, .12), Rb(1.8, .85, 1.35, 0, .5, -.15, '#f6e3c6', .08), part(new THREE.ConeGeometry(1, 1, 4), '#e2683c', [0, 1.3, -.15], [0, Math.PI / 4, 0], [1.5, .62, 1.12]), Rb(1.9, .1, .5, 0, .9, .72, '#e2683c', .03), ...[-.8, -.27, .27, .8].map(x => Rb(.08, .8, .08, x, .45, .9, P.white, .02)), Rb(.32, .55, .05, 0, .36, .53, '#8a5a3a', .04), ...winF(.34, .3, -.55, .55, .53), ...winF(.34, .3, .55, .55, .53)]);
+kind('houseG', 'Ngôi nhà', 'nhà', 1.15, 2.6, gableHouse('#fff4c2', '#2fa36b', true));
+kind('houseI', 'Ngôi nhà', 'nhà', 1.15, 2.1, gableHouse('#d9ecff', '#8452d8', false));
+kind('condo', 'Chung cư mini', 'nhà', 1.4, 3.7, () => { const W = 2.3, D = 1.9, o = [Rb(W + .4, .1, D + .4, 0, .05, 0, P.podium, .12), Rb(W, 3.3, D, 0, 1.75, 0, '#f4d7c4', .1)];
+  for (let f = 0; f < 4; f++) { const y = .55 + f * .78; o.push(Rb(W + .08, .08, .35, 0, y - .2, D / 2 + .12, P.white, .02), Rb(W + .08, .18, .03, 0, y - .07, D / 2 + .28, P.glass, .01)); for (const x of [-.6, .6]) o.push(Rb(.55, .42, .05, x, y + .1, D / 2 + .01, P.glass, .03)); }
+  o.push(Rb(W + .1, .14, D + .1, 0, 3.45, 0, P.white, .04), Rb(.8, .4, .6, .4, 3.7, -.3, '#d9dde3', .05)); return o; });
+// towers
+kind('office3', 'Tháp kính tròn', 'cao ốc', 1.6, 5.4, () => { const o = [Rb(3, .2, 3, 0, .1, 0, P.podium, .2), Cyl(1.15, 4.5, 0, 2.45, 0, '#bfe0f5', 18)]; for (let y = .9; y < 4.5; y += .55) o.push(Cyl(1.19, .12, 0, .2 + y, 0, P.white, 18)); o.push(Cyl(.75, .4, 0, 4.9, 0, P.white, 16), Cyl(.04, .7, 0, 5.4, 0, P.white, 6), Ball(.09, .09, .09, 0, 5.78, 0, '#e5484d')); return o; });
+kind('office4', 'Cao ốc bậc thang', 'cao ốc', 1.85, 5.2, () => { const o = [Rb(3.1, .2, 3.1, 0, .1, 0, P.podium, .15)]; [[2.5, 2.2, 0], [1.9, 1.4, 2.2], [1.3, 1, 3.6]].forEach(([w, h, y0]) => { o.push(Rb(w, h, w, 0, .2 + y0 + h / 2, 0, '#e8eef5', .1)); for (let y = .45; y < h - .1; y += .5) o.push(Rb(w + .05, .18, w + .05, 0, .2 + y0 + y, 0, '#7fa6d6', .08)); o.push(Rb(w + .12, .1, w + .12, 0, .2 + y0 + h, 0, P.white, .04)); }); o.push(Cyl(.04, .6, 0, 5.1, 0, P.white, 6)); return o; });
+kind('office5', 'Tháp đôi', 'cao ốc', 1.8, 4.9, () => { const o = [Rb(3, .2, 3, 0, .1, 0, P.podium, .15)]; for (const x of [-.65, .65]) { o.push(Rb(1.05, 4.3, 2.2, x, 2.35, 0, '#4a5a7a', .12), Rb(1.09, .08, 2.24, x, 4.52, 0, P.white, .03)); for (let y = .8; y < 4.4; y += .45) o.push(Rb(1.08, .05, 2.23, x, y, 0, '#8fb3e0', .02)); o.push(Rb(.06, 3.6, .06, x + (x < 0 ? -.53 : .53), 2.4, 1.11, P.pink, .02)); } o.push(Rb(.3, .4, 1.2, 0, 2.8, 0, P.glass, .05), Cyl(.4, .05, .65, 4.6, 0, '#ffc531', 14), Cyl(.25, .055, .65, 4.61, 0, '#4a5a7a', 12)); return o; });
+kind('hotel', 'Khách sạn', 'cao ốc', 1.75, 4.6, () => { const o = [Rb(3, .2, 2.4, 0, .1, 0, P.podium, .15), Rb(2.6, 3.7, 1.6, 0, 2.05, -.1, '#fff1d6', .12)]; for (let y = .9; y < 3.8; y += .5) o.push(Rb(2.66, .06, .3, 0, y, .82, P.white, .02), Rb(2.4, .3, .04, 0, y + .2, .72, P.glass, .02)); o.push(Rb(2.7, .14, 1.7, 0, 3.95, -.1, '#e5484d', .05), Rb(1.6, .45, .12, 0, 4.25, -.1, P.white, .06), Rb(1.3, .28, .13, 0, 4.25, -.1, '#e5484d', .04), Rb(1.4, .6, .4, 0, .5, .85, P.glass, .05), Rb(1.6, .08, .7, 0, .85, 1.0, '#e5484d', .03)); return o; });
+// more cars: supercars, muscle, convertible, retro, off-road, limo, city EV, police
+const wheelsXZ = (xs, z, r, w = .1, hub = '#d9d9e0') => xs.flatMap(x => [z, -z].flatMap(zz => wheelP(r, x, r, zz, w, hub)));
+const superKit = (c, wing) => () => [Rb(1.36, .2, .7, 0, .21, 0, c, .08), Rb(.5, .1, .66, .42, .3, 0, c, .05, 0, 0, -.2), Rb(.6, .16, .54, -.08, .37, 0, '#2b2f3a', .07), Rb(.38, .03, .48, -.12, .455, 0, c, .02), Rb(.44, .12, .68, -.46, .32, 0, c, .05), ...[.355, -.355].map(z => Rb(.22, .08, .02, -.2, .27, z, P.ink, .01)), ...[.2, -.2].map(z => Rb(.03, .03, .16, .68, .3, z, P.glow, .01)), Rb(.02, .04, .5, -.69, .32, 0, P.tail, .01), ...(wing ? [Rb(.04, .12, .04, -.6, .44, .22, P.ink, .01), Rb(.04, .12, .04, -.6, .44, -.22, P.ink, .01), Rb(.16, .025, .7, -.62, .51, 0, P.ink, .01)] : []), ...wheelsXZ([.44, -.44], .31, .16, .12, '#3a3f4a')];
+kind('superY', 'Siêu xe', 'ô tô', .66, .55, superKit('#ffc531', true));
+kind('superO', 'Siêu xe', 'ô tô', .66, .5, superKit('#ff7a1a', false));
+kind('superG', 'Siêu xe', 'ô tô', .66, .55, superKit('#7ed321', true));
+kind('muscle', 'Xe cơ bắp', 'ô tô', .7, .62, () => [Rb(1.42, .25, .7, 0, .27, 0, '#2f7bff', .08), Rb(.34, .05, .3, .38, .41, 0, '#2f7bff', .03), Rb(.56, .18, .62, -.12, .48, 0, P.glass, .06), Rb(.5, .03, .6, -.14, .575, 0, '#2f7bff', .02), ...[.07, -.07].map(z => Rb(1.43, .006, .07, 0, .396, z, P.white, .002)), Rb(.14, .03, .7, -.68, .43, 0, '#2f7bff', .01), ...[.22, -.22].flatMap(z => [Rb(.03, .06, .14, .71, .3, z, P.glow, .01), Rb(.03, .05, .16, -.71, .32, z, P.tail, .01)]), ...wheelsXZ([.46, -.46], .32, .17, .12)]);
+kind('convert', 'Xe mui trần', 'ô tô', .66, .6, () => [Rb(1.3, .25, .68, 0, .27, 0, '#e5484d', .1), Rb(.55, .02, .58, -.1, .405, 0, '#3a2a24', .01), Rb(.04, .16, .62, .2, .48, 0, P.glass, .02, 0, 0, -.4), ...[.14, -.14].map(z => Rb(.14, .2, .2, -.12, .48, z, '#7a4a2a', .04)), Rb(.03, .03, .2, .08, .5, .14, P.ink, .01), ...[.22, -.22].flatMap(z => [Rb(.03, .06, .14, .66, .3, z, P.glow, .01), Rb(.03, .05, .14, -.66, .32, z, P.tail, .01)]), ...wheelsXZ([.42, -.42], .32, .16, .1)]);
+kind('retro', 'Xe cổ', 'ô tô', .6, .75, () => { const c = '#6fd3c1', cD = '#58bfae'; return [
+  Rb(1.12, .2, .56, 0, .3, 0, c, .09),                                                   // body
+  Rb(.36, .14, .5, .34, .44, 0, c, .07), Rb(.3, .12, .5, -.38, .42, 0, c, .06),          // bonnet and boot, rounded
+  Rb(.5, .24, .52, -.06, .55, 0, P.glass, .1), Rb(.46, .05, .5, -.06, .69, 0, c, .04),   // cabin and roof
+  ...[.29, -.29].flatMap(z => [.36, -.36].map(x => Rb(.32, .12, .1, x, .36, z, cD, .05))), // fenders over the wheels
+  Rb(.6, .04, .08, 0, .2, .29, cD, .02), Rb(.6, .04, .08, 0, .2, -.29, cD, .02),          // running boards
+  ...[.16, -.16].map(z => Cyl(.055, .04, .56, .42, z, '#fff6c8', 10, 0, Math.PI / 2)),    // round headlights
+  Rb(.04, .08, .2, .57, .32, 0, '#d9d9e0', .02),                                          // grille
+  Rb(.05, .04, .58, .59, .2, 0, '#d9d9e0', .02), Rb(.05, .04, .58, -.59, .2, 0, '#d9d9e0', .02), // chrome bumpers
+  ...[.14, -.14].map(z => Rb(.03, .05, .06, -.58, .34, z, P.tail, .01)),
+  ...wheelsXZ([.36, -.36], .26, .14, .1, P.white)]; });
+kind('jeep', 'Xe địa hình', 'ô tô', .66, .9, () => [Rb(1.15, .34, .68, 0, .44, 0, '#5f7a3a', .06), Rb(.5, .04, .68, -.15, .86, 0, '#3f522a', .02), ...[.3, -.3].flatMap(z => [Rb(.04, .26, .04, .08, .73, z, P.ink, .01), Rb(.04, .26, .04, -.38, .73, z, P.ink, .01)]), Rb(.04, .22, .6, .14, .72, 0, P.glass, .02, 0, 0, -.15), Rb(.34, .1, .5, -.18, .93, 0, '#8a5a3a', .02), Cyl(.17, .1, -.63, .48, 0, P.tire, 10, 0, Math.PI / 2), Rb(.05, .16, .6, .6, .3, 0, P.ink, .02), ...[.22, -.22].map(z => Ball(.05, .05, .03, .58, .5, z, '#fff6c8')), ...wheelsXZ([.36, -.36], .33, .21, .14, '#5a5f6a')]);
+kind('limo', 'Xe limousine', 'ô tô', 1.05, .65, () => [Rb(2.1, .23, .68, 0, .26, 0, '#1d1a22', .08), Rb(1.35, .18, .62, -.08, .46, 0, '#2b2f3a', .06), Rb(1.3, .03, .6, -.1, .555, 0, '#1d1a22', .02), Rb(2.11, .02, .69, 0, .3, 0, '#d9d9e0', .005), ...[.22, -.22].flatMap(z => [Rb(.03, .05, .14, 1.05, .3, z, P.glow, .01), Rb(.03, .05, .14, -1.05, .32, z, P.tail, .01)]), ...wheelsXZ([.7, -.7], .32, .16, .1)]);
+kind('ev', 'Xe điện mini', 'ô tô', .45, .72, () => [Rb(.82, .32, .58, 0, .3, 0, '#2fb874', .12), Rb(.5, .22, .54, -.04, .56, 0, P.glass, .08), Rb(.46, .04, .52, -.05, .69, 0, P.white, .03), ...[.18, -.18].map(z => Ball(.05, .04, .03, .41, .36, z, '#fff6c8')), ...wheelsXZ([.27, -.27], .27, .12, .08, P.white)]);
+kind('police', 'Xe cảnh sát', 'ô tô', .65, .85, () => [...CAR.sedan('#ffffff'), Rb(1.24, .08, .66, 0, .3, 0, '#2c4a8a', .02), Rb(.36, .08, .2, -.07, .72, 0, '#e5484d', .04), Rb(.16, .085, .2, -.07, .72, 0, '#2f7bff', .02)]);
+// the chopper, rebuilt: one frame from the back wheel to a raked front fork, so the wheels actually belong to it
+kind('cruiser', 'Mô tô chopper', 'xe cộ', .4, .65, () => { const fx = .44, hx = .2, hy = .58, fy = .13, L2 = Math.hypot(fx - hx, hy - fy), a = Math.atan2(fx - hx, hy - fy);
+  return [...wheelP(.16, -.34, .16, 0, .1), ...wheelP(.13, fx, .13, 0, .06), Rb(.3, .06, .14, -.34, .33, 0, '#1d1a22', .03), Rb(.28, .13, .17, .03, .47, 0, '#1d1a22', .05), Rb(.26, .06, .2, -.17, .4, 0, '#7a4a2a', .03), Rb(.2, .16, .14, -.02, .27, 0, '#9aa3b2', .03),
+    Cyl(.022, L2, (fx + hx) / 2, (fy + hy) / 2, .055, '#d9d9e0', 6, 0, a), Cyl(.022, L2, (fx + hx) / 2, (fy + hy) / 2, -.055, '#d9d9e0', 6, 0, a), Cyl(.025, .32, .1, .42, 0, '#1d1a22', 6, 0, .9), Cyl(.025, .4, -.15, .24, 0, '#1d1a22', 6, 0, Math.PI / 2),
+    Rb(.03, .03, .46, hx - .02, hy + .05, 0, '#d9d9e0', .01), Ball(.05, .05, .05, hx + .07, hy - .06, 0, '#fff6c8'), Cyl(.03, .5, -.2, .17, .12, '#d9d9e0', 6, 0, Math.PI / 2)]; });
+// riders: anything with two (or three) wheels that is moving on the street has someone on it, helmet on
+const riderKit = (sx, sy, hx, hy, shirt, helmet, lean = 0, skin = P.skin, pants = '#3a4a6a') => {
+  const o = [], sh = [sx + .03 + lean * .1, sy + .28];
+  for (const z of [.075, -.075]) o.push(Rb(.2, .07, .075, sx + .09, sy + .04, z, pants, .02), Rb(.07, .2, .07, sx + .19, sy - .06, z * 1.1, pants, .02), Rb(.1, .04, .07, sx + .22, sy - .17, z * 1.1, P.tire, .01));
+  o.push(Rb(.13, .24, .19, sx + .02 + lean * .06, sy + .17, 0, shirt, .05, 0, 0, -lean), Ball(.065, .07, .065, sh[0] + .02 + lean * .06, sy + .38, 0, skin), Ball(.078, .062, .078, sh[0] + .01 + lean * .06, sy + .415, 0, helmet), Rb(.03, .04, .1, sh[0] + .08 + lean * .06, sy + .39, 0, '#2b2438', .01));
+  for (const z of [.1, -.1]) { const dx = hx - sh[0], dy = hy - sh[1], L = Math.hypot(dx, dy); o.push(Rb(L, .05, .05, sh[0] + dx / 2, sh[1] + dy / 2, z, shirt, .02, 0, 0, Math.atan2(dy, dx))); }
+  return o;
+};
+kind('scooterR', 'Xe máy', 'xe cộ', .3, .85, () => [...scooterKit('#e5484d')(), ...riderKit(-.08, .33, .21, .43, '#2f7bff', P.white)]);
+kind('scooterR2', 'Xe máy', 'xe cộ', .3, .85, () => [...scooterKit('#2fb874')(), ...riderKit(-.08, .33, .21, .43, '#ffc531', '#e5484d', 0, P.skin2)]);
+kind('scooterMR', 'Xe máy giao hàng MoMo', 'xe cộ', .3, .85, () => [...KINDS.scooterM._parts(), ...riderKit(-.04, .33, .21, .43, P.pink, P.pink)]);
+kind('pklR', 'Mô tô phân khối lớn', 'xe cộ', .34, .85, () => [...KINDS.pkl._parts(), ...riderKit(-.2, .48, .17, .56, '#1d1a22', '#e5484d', .45, P.skin, '#1d1a22')]);
+kind('cruiserR', 'Mô tô chopper', 'xe cộ', .4, .9, () => [...KINDS.cruiser._parts(), ...riderKit(-.2, .43, .16, .64, '#7a4a2a', '#1d1a22', -.1, P.skin2, '#3a4a6a')]);
+// the cyclo driver pedals: sits on the saddle behind the passenger, feet on the pedals by the back wheel, hands on the bar
+const seg = (x1, y1, x2, y2, z, w, c) => { const dx = x2 - x1, dy = y2 - y1; return Rb(Math.hypot(dx, dy) + w * .6, w, w, (x1 + x2) / 2, (y1 + y2) / 2, z, c, w * .3, 0, 0, Math.atan2(dy, dx)); };
+kind('cycloR', 'Xích lô', 'xe cộ', .45, 1.25, () => { const sx = -.38, sy = .74, pants = '#3a4a6a', shirt = '#f4f1ea';
+  const o = [...KINDS.cyclo._parts(), seg(-.38, .7, -.4, .17, 0, .04, P.ink), seg(-.4, .17, -.1, .38, 0, .035, P.ink), Rb(.04, .04, .52, -.04, .76, 0, P.ink, .01), Cyl(.05, .05, -.4, .17, .1, P.ink, 8, Math.PI / 2), Cyl(.05, .05, -.4, .17, -.1, P.ink, 8, Math.PI / 2)];
+  [[.08, -.3, .27, -.42, .1], [-.08, -.22, .4, -.48, .24]].forEach(([z, kx, ky, fx, fy]) => o.push(seg(sx, sy, kx, ky + .2, z, .075, pants), seg(kx, ky + .2, fx, fy, z, .07, pants), Rb(.1, .04, .07, fx + .03, fy - .02, z, P.tire, .01)));
+  o.push(Rb(.14, .26, .2, sx + .05, sy + .17, 0, shirt, .05, 0, 0, -.35), Ball(.065, .07, .065, sx + .14, sy + .39, 0, P.skin2), part(new THREE.ConeGeometry(1, 1, 8), '#c9a15a', [sx + .14, sy + .45, 0], [0, 0, 0], [.13, .08, .13]));
+  for (const z of [.1, -.1]) o.push(seg(sx + .1, sy + .27, -.06, .76, z, .05, shirt));
+  return o; });
+// giant MoMo things: as big as the Primary tower, set in the middle ring
+kind('walletM', 'Ví MoMo khổng lồ', 'MoMo khổng lồ', 2.3, 5.2, () => { const o = [Rb(5, .3, 3.2, 0, .15, 0, P.podium, .3)];
+  o.push(Rb(4.2, 3.6, 1.1, 0, 2.1, -.2, P.pink, .45), Rb(4.24, .12, 1.14, 0, 2.1, -.2, '#d93a7d', .05));            // the wallet, standing up, with its seam
+  o.push(Rb(2.8, 1.6, .12, -.3, 4.15, -.3, P.white, .12), Rb(2.8, .3, .13, -.3, 4.5, -.3, P.pink, .04), Rb(.6, .4, .14, -1.2, 3.95, -.3, '#ffc531', .08)); // a card sticking out
+  o.push(Rb(1.5, 1.2, .2, 1.1, 2.6, .45, '#ffd0e3', .3), Cyl(.18, .14, 1.7, 2.6, .55, '#ffc531', 14, Math.PI / 2));     // the clasp
+  o.push(Rb(1.5, 1.5, .1, -.85, 1.8, .38, P.white, .3));                                                               // the MoMo badge: a white tile
+  [[-1.15, 2.05], [-.55, 2.05], [-1.15, 1.5], [-.55, 1.5]].forEach(([x, y]) => o.push(Rb(.42, .42, .1, x, y, .42, P.momo, .12)));
+  [[1.9, .9], [-1.9, 1.1], [1.3, -1.2], [-1.4, -1.1], [2.1, -.3]].forEach(([x, z], k) => o.push(Cyl(.42, .14, x, .37 + (k % 2) * .14, z, '#ffc531', 14), Cyl(.3, .15, x, .38 + (k % 2) * .14, z, '#ffb000', 14)));
+  return o; });
+// the piggy bank, kept simple like a real one: a round body, big soft ears, dot eyes, a flat snout, four stubby legs
+const PIGSPH = new THREE.SphereGeometry(1, 28, 20), PIGEAR = new THREE.SphereGeometry(1, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+kind('pigM', 'Heo đất MoMo khổng lồ', 'MoMo khổng lồ', 2.5, 5.3, () => { const pk = '#ff9ec4', pkD = '#f58ab5', o = [Rb(5.4, .3, 4.6, 0, .15, 0, P.podium, .3)];
+  o.push(part(PIGSPH, pk, [0, 2.6, 0], [0, 0, 0], [2.5, 2.25, 2.3]));                                                        // body
+  [[-1.1, -1.05], [-1.1, 1.05], [1.1, -1.05], [1.1, 1.05]].forEach(([x, z]) => o.push(Cyl(.46, .75, x, .66, z, pkD, 16, 0, 0, .5)));  // stubby legs
+  [1, -1].forEach(sd => o.push(part(PIGEAR, pk, [.85, 4.25, sd * 1.2], [sd * -.4, 0, -.45], [.62, 1.0, .38]), part(PIGEAR, '#ffb8d4', [.95, 4.2, sd * 1.2], [sd * -.4, 0, -.45], [.48, .8, .3])));  // big soft ears, tipped forward                    // big soft ears
+  o.push(Cyl(.85, .32, 2.42, 2.3, 0, pkD, 22, 0, Math.PI / 2), Cyl(.78, .34, 2.44, 2.3, 0, pk, 22, 0, Math.PI / 2));                   // flat round snout
+  [.3, -.3].forEach(z => o.push(Cyl(.15, .14, 2.64, 2.32, z, pkD, 12, 0, Math.PI / 2)));                                              // nostrils, little bumps
+  [.95, -.95].forEach(z => o.push(part(PIGSPH, '#1d1a22', [2.02, 3.25, z], [0, 0, 0], [.15, .17, .15])));                             // dot eyes
+  // coin slot set into the top of the body: a soft rim, a dark slit, and a coin half-way in
+  o.push(part(PIGSPH, pkD, [-.3, 4.78, 0], [0, 0, 0], [.72, .1, .26]), Rb(1.0, .1, .13, -.3, 4.8, 0, '#5a1a3a', .04),
+    Cyl(.56, .12, -.3, 4.98, 0, '#ffc531', 20, Math.PI / 2), Cyl(.42, .13, -.3, 4.98, 0, '#ffb000', 20, Math.PI / 2));
+  { const tor = new THREE.TorusGeometry(.26, .085, 8, 16, Math.PI * 1.6); o.push(part(tor, pkD, [-2.62, 2.95, 0], [0, 0, 1.2], [1, 1, 1])); tor.dispose(); } // a little curly tail on its back
+  // the MoMo logo on both flanks: a magenta tile that follows the curve of the body, "mo / mo" in white strokes on top
+  const A = 2.5 * 1.012, Bv = 2.25 * 1.012, C = 2.3 * 1.012, Y0 = 2.6, cx = -.35, cy = 2.78;
+  [1, -1].forEach(sd => {
+    const ph = Math.atan2(sd * .988, .14), tile = new THREE.SphereGeometry(1, 12, 10, ph - .3, .6, 1.5 - .32, .64);
+    o.push(part(tile, P.momo, [0, Y0, 0], [0, 0, 0], [A, Bv, C])); tile.dispose();
+    const W = (x, y, w, h) => { const X = cx + sd * x, Y = cy + y, q = 1 - (X / A) ** 2 - ((Y - Y0) / Bv) ** 2, Z = sd * (C * Math.sqrt(Math.max(0, q)) + .02);
+      const nx = X / (A * A), ny = (Y - Y0) / (Bv * Bv), nz = Z / (C * C); o.push(Rb(w, h, .06, X, Y, Z, P.white, .02, Math.atan2(nx, nz) - (sd < 0 ? Math.PI : 0), -Math.atan2(ny, Math.hypot(nx, nz)) * sd)); };
+    for (const y of [.25, -.25]) {
+      const m = -.27, oo = .27;                                                  // "m" then "o", reading left to right from outside
+      W(m - .16, y - .02, .085, .28); W(m, y - .02, .085, .28); W(m + .16, y - .02, .085, .28); W(m, y + .12, .4, .085);
+      W(oo - .14, y, .085, .28); W(oo + .14, y, .085, .28); W(oo, y + .12, .36, .085); W(oo, y - .12, .36, .085);
+    }
+  });
+  return o; });
+KINDS.walletM.landmark = KINDS.pigM.landmark = true;
+KINDS.primary.landmark = KINDS.momo.landmark = true;
+const KIND_LIST = Object.values(KINDS);
+// the ground's own material: across the land the colour drifts very gently, a little warmer here, a little cooler there
+// (computed per pixel from the world position, so it is never blurry and has no edges or shapes of its own)
+const GROUND_MAT = MAT.clone();
+GROUND_MAT.onBeforeCompile = sh => {
+  sh.fragmentShader = '#define FACET .08\n' + sh.fragmentShader;
+  sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = `varying vec3 vWPos;
+    float gh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float gvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(gh2(i), gh2(i + vec2(1., 0.)), f.x), mix(gh2(i + vec2(0., 1.)), gh2(i + vec2(1., 1.)), f.x), f.y); }
+    ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    {
+      vec2 p = vWPos.xz;
+      float grass = smoothstep(.02, .08, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+      float n = gvn(p * .045) * .6 + gvn(p * .12 + 7.3) * .4;
+      vec3 warm = diffuseColor.rgb * vec3(1.08, 1.04, .84), cool = diffuseColor.rgb * vec3(.92, .99, 1.04);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(cool, warm, smoothstep(.2, .8, n)), grass);
+      diffuseColor.rgb *= mix(.975 + .05 * n, 1., grass);
+      // low-poly facets, like the hills outside: the land is split into big triangles, each a shade lighter or darker
+      vec2 q = mat2(.866, -.5, .5, .866) * p / 3.4, ci = floor(q), cf = fract(q);
+      float th = gh2(ci + step(1., cf.x + cf.y) * vec2(.37, .71));
+      diffuseColor.rgb *= 1. + (th - .5) * mix(.025, FACET, grass);
+    }`);
+};
+// a tuft of grass: a few thin three-sided blades leaning out, two greens. Scenery only (never eaten), so it is cheap and everywhere
+
+
+/* ---------------- the city layout ----------------
+   Not a grid any more. The city is laid out on 4 m cells like MoMo City's boards:
+   a ring road round the MoMo plaza, a few winding arterials, and neighbourhoods each with their own street pattern
+   (a loop of houses, a market cross with a roundabout, a small downtown, a winding park lane, a campus cul-de-sac),
+   joined to the rest with chapter-2 style street planning and a few short loops. Roads are drawn chapter-1 style:
+   rounded corners, kerbs, sidewalks, dashed centre lines, zebra crossings and little roundabouts where 2x2 roads meet. */
+const S = 4, NC = 30, L = NC * S, H = L / 2, EDGE = H;   // the ball stays on the city
+const ASW = 2.6, SWW = 3.5, KBW = 3.72;                  // asphalt, sidewalk and kerb widths of a street
+const cellX = c => -H + (c + .5) * S;                    // centre of a cell column / row
+let city = null;                                         // per game: {objs, movers, debris, hash, ...}
+const CS = 4, hkey = (ix, iz) => (ix + 200) * 1000 + (iz + 200);
+function hashAdd(o) { const k = hkey(Math.floor(o.x / CS), Math.floor(o.z / CS)); let a = city.hash.get(k); if (!a) city.hash.set(k, a = []); a.push(o); o.hk = k; }
+function hashMove(o) { const k = hkey(Math.floor(o.x / CS), Math.floor(o.z / CS)); if (k === o.hk) return; const a = city.hash.get(o.hk); if (a) { const i = a.indexOf(o); if (i >= 0) a.splice(i, 1); } hashAdd(o); }
+// things the frenzy magnet lifted: once they are no longer being pulled they drop back to the ground
+const floaters = new Set();
+function settleFloaters(dt) {
+  for (const o of floaters) {
+    if (!o.alive) { floaters.delete(o); continue; }
+    if (o.pulledAt === G.frame) continue;
+    o.y = Math.max(0, (o.y || 0) - dt * 4); setInst(o);
+    if (o.y === 0) { floaters.delete(o); hashMove(o); }
+  }
+}
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function pick(a) { return a[Math.random() * a.length | 0]; }
+
+/* --- the street plan --- */
+const cid = (r, c) => r * NC + c, inG = (r, c) => r >= 0 && c >= 0 && r < NC && c < NC;
+const D4 = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+const N4 = i => { const r = i / NC | 0, c = i % NC, o = []; for (const [a, b] of D4) if (inG(r + a, c + b)) o.push(cid(r + a, c + b)); return o; };
+const manh = (a, b) => Math.abs((a / NC | 0) - (b / NC | 0)) + Math.abs(a % NC - b % NC);
+function tryLayout() {
+  const road = new Uint8Array(NC * NC), resv = new Uint8Array(NC * NC), dist = new Uint8Array(NC * NC);
+  const M0 = NC / 2 - 1; // the MoMo plaza: 2x2 cells in the middle, a ring road round it
+  for (let r = M0 - 1; r <= M0 + 2; r++) for (let c = M0 - 1; c <= M0 + 2; c++) { if (r < M0 || r > M0 + 1 || c < M0 || c > M0 + 1) road[cid(r, c)] = 1; else resv[cid(r, c)] = 1; }
+  const set = (r, c, d = 0) => { if (!inG(r, c) || resv[cid(r, c)] || r < 1 || c < 1 || r > NC - 2 || c > NC - 2) return false; road[cid(r, c)] = 1; if (d) dist[cid(r, c)] = d; return true; };
+  // arterials: out from the middle of each side of the ring, with a jog or two on the way
+  const arts = [[M0 - 2, M0 + (Math.random() < .5 ? 0 : 1), -1, 0], [M0 + 3, M0 + (Math.random() < .5 ? 0 : 1), 1, 0], [M0 + (Math.random() < .5 ? 0 : 1), M0 - 2, 0, -1], [M0 + (Math.random() < .5 ? 0 : 1), M0 + 3, 0, 1]];
+  for (const [r0, c0, dr, dc] of arts) {
+    let r = r0, c = c0, steps = 0, sinceJog = 0;
+    while (r >= 2 && c >= 2 && r <= NC - 3 && c <= NC - 3 && steps++ < 40) {
+      set(r, c); sinceJog++;
+      if (sinceJog > 3 && Math.random() < .18) { // jog sideways by 2-3 cells
+        const s = Math.random() < .5 ? -1 : 1, n = 2 + (Math.random() * 2 | 0);
+        for (let k = 1; k <= n; k++) { const rr = r + dc * s * k, cc = c + dr * s * k; if (rr < 2 || cc < 2 || rr > NC - 3 || cc > NC - 3) break; set(rr, cc); r = rr; c = cc; }
+        sinceJog = 0;
+      }
+      r += dr; c += dc;
+    }
+  }
+  // neighbourhoods
+  const cents = [];
+  for (let g = 0; g < 500 && cents.length < 9; g++) {
+    const r = 3 + Math.random() * (NC - 6) | 0, c = 3 + Math.random() * (NC - 6) | 0;
+    if (Math.hypot(r - M0 - .5, c - M0 - .5) < 6.5 || cents.some(([a, b]) => Math.hypot(a - r, b - c) < 7)) continue;
+    cents.push([r, c]);
+  }
+  if (cents.length < 7) return null;
+  // the city grows in rings, like a Katamari level: small stuff on the outside where you start, houses in the middle ring,
+  // towers round the plaza. Each neighbourhood's kind (and so its street pattern) follows its ring
+  const ringOf = (r, c) => Math.max(Math.abs(r - M0 - .5), Math.abs(c - M0 - .5));
+  const dists = cents.map(([r, c]) => { const d = ringOf(r, c); return {r, c, t: d >= 9 ? pick(['park', 'market', 'park', 'market']) : d >= 6.5 ? pick(['houses', 'houses', 'campus', 'market']) : pick(['down', 'houses'])}; });
+  dists.forEach((d, k) => {
+    const {r, c, t} = d, D = k + 1, own = [];
+    const put = (rr, cc) => { if (set(rr, cc, D)) own.push(cid(rr, cc)); };
+    if (t === 'houses') { // a loop with houses inside and out, sometimes a dead-end stub
+      const w = 4 + (Math.random() * 3 | 0), h = 3 + (Math.random() * 3 | 0), r0 = r - (h >> 1), c0 = c - (w >> 1);
+      for (let q = 0; q <= w; q++) { put(r0, c0 + q); put(r0 + h, c0 + q); }
+      for (let q = 0; q <= h; q++) { put(r0 + q, c0); put(r0 + q, c0 + w); }
+      if (Math.random() < .6) { const side = Math.random() < .5 ? -1 : 1; for (let q = 1; q <= 2; q++) put(side < 0 ? r0 - q : r0 + h + q, c0 + (w >> 1)); }
+    } else if (t === 'market') { // a cross with a little roundabout in the middle
+      for (let q = -3; q <= 3; q++) { put(r, c + q); put(r + q, c); }
+      put(r + 1, c); put(r, c + 1); put(r + 1, c + 1);
+    } else if (t === 'down') { // two parallel streets and a cross street
+      const horiz = Math.random() < .5;
+      for (let q = -3; q <= 3; q++) { if (horiz) { put(r - 1, c + q); put(r + 2, c + q); } else { put(r + q, c - 1); put(r + q, c + 2); } }
+      for (let q = -1; q <= 2; q++) horiz ? put(r + q, c) : put(r, c + q);
+    } else if (t === 'park') { // a winding lane
+      let rr = r, cc = c, dr = 0, dc = 1;
+      for (let q = 0; q < 12; q++) { put(rr, cc); if (Math.random() < .3) { [dr, dc] = Math.random() < .5 ? [dc, -dr] : [-dc, dr]; } rr += dr; cc += dc; }
+    } else { // campus: a cul-de-sac ending in a turning circle
+      const [dr, dc] = pick(D4);
+      for (let q = 0; q < 4; q++) put(r + dr * q, c + dc * q);
+      const er = r + dr * 3, ec = c + dc * 3; put(er + (dc ? 1 : 0), ec + (dr ? 1 : 0)); put(er + dr + (dc ? 1 : 0), ec + dc + (dr ? 1 : 0)); put(er + dr, ec + dc);
+    }
+    d.own = own;
+    // join it to the rest: cheapest path (turns cost extra) from its streets to any other street
+    if (!own.length) return;
+    const cost = new Float32Array(NC * NC).fill(1e9), prev = new Int32Array(NC * NC).fill(-1), pdir = new Int8Array(NC * NC).fill(-1), q = [];
+    own.forEach(i => { cost[i] = 0; q.push(i); });
+    let hit = -1;
+    while (q.length) {
+      let bi = 0; for (let k2 = 1; k2 < q.length; k2++) if (cost[q[k2]] < cost[q[bi]]) bi = k2;
+      const v = q.splice(bi, 1)[0];
+      if (road[v] && dist[v] !== D) { hit = v; break; }
+      const vr = v / NC | 0, vc = v % NC;
+      D4.forEach(([a, b], dirI) => {
+        const rr = vr + a, cc = vc + b; if (rr < 1 || cc < 1 || rr > NC - 2 || cc > NC - 2) return; const j = cid(rr, cc); if (resv[j] || (road[j] && dist[j] === D)) return;
+        const cst = cost[v] + 1 + (pdir[v] >= 0 && pdir[v] !== dirI ? 2.5 : 0);
+        if (cst < cost[j]) { cost[j] = cst; prev[j] = v; pdir[j] = dirI; q.push(j); }
+      });
+    }
+    if (hit < 0) return;
+    for (let x = prev[hit]; x >= 0 && !(road[x] && dist[x] === D); x = prev[x]) road[x] = 1;
+  });
+  // anything still cut off (a lane that ran off the map, a loop clipped by the edge) is joined to the nearest street
+  const joinOut = comp => {
+    const cost = new Float32Array(NC * NC).fill(1e9), prev = new Int32Array(NC * NC).fill(-1), pdir = new Int8Array(NC * NC).fill(-1), q = [];
+    comp.forEach(i => { cost[i] = 0; q.push(i); });
+    while (q.length) {
+      let bi = 0; for (let k2 = 1; k2 < q.length; k2++) if (cost[q[k2]] < cost[q[bi]]) bi = k2;
+      const v = q.splice(bi, 1)[0];
+      if (road[v] && !comp.has(v)) { for (let x = prev[v]; x >= 0 && !comp.has(x); x = prev[x]) road[x] = 1; return true; }
+      const vr = v / NC | 0, vc = v % NC;
+      D4.forEach(([a, b], dirI) => { const rr = vr + a, cc = vc + b; if (rr < 1 || cc < 1 || rr > NC - 2 || cc > NC - 2) return; const j = cid(rr, cc); if (resv[j] || comp.has(j)) return; const cst = cost[v] + 1 + (pdir[v] >= 0 && pdir[v] !== dirI ? 2.5 : 0); if (cst < cost[j]) { cost[j] = cst; prev[j] = v; pdir[j] = dirI; q.push(j); } });
+    }
+    return false;
+  };
+  const comps = () => { const seen = new Set(), out = []; for (let i = 0; i < NC * NC; i++) { if (!road[i] || seen.has(i)) continue; const comp = new Set([i]), qq = [i]; seen.add(i); while (qq.length) { const v = qq.shift(); N4(v).forEach(j => { if (road[j] && !seen.has(j)) { seen.add(j); comp.add(j); qq.push(j); } }); } out.push(comp); } return out; };
+  for (let g = 0; g < 30; g++) { const cs = comps(); if (cs.length < 2) break; cs.sort((a, b) => a.size - b.size); if (!joinOut(cs[0])) return null; }
+  // a few short loops: join dead ends to streets close by on the map but far away along the streets
+  const ends = () => [...road.keys()].filter(i => road[i] && N4(i).filter(j => road[j]).length === 1);
+  const rdist = from => { const Dm = new Map([[from, 0]]), qq = [from]; while (qq.length) { const v = qq.shift(); N4(v).forEach(j => { if (road[j] && !Dm.has(j)) { Dm.set(j, Dm.get(v) + 1); qq.push(j); } }); } return Dm; };
+  let loops = 0;
+  for (const a of ends().sort(() => Math.random() - .5)) {
+    if (loops >= 5) break;
+    const Dm = rdist(a), b = [...road.keys()].filter(j => road[j] && j !== a && manh(a, j) <= 4 && (Dm.get(j) ?? 99) >= 8).sort((x, y) => manh(a, x) - manh(a, y))[0];
+    if (b == null) continue;
+    const prev = new Map([[a, -1]]), qq = [a]; let hit = -1;
+    while (qq.length && hit < 0) { const v = qq.shift(); for (const j of N4(v)) { if (prev.has(j)) continue; if (j === b) { prev.set(j, v); hit = j; break; } const jr = j / NC | 0, jc = j % NC; if (!road[j] && !resv[j] && jr > 0 && jc > 0 && jr < NC - 1 && jc < NC - 1 && manh(j, b) < manh(a, b) + 2) { prev.set(j, v); qq.push(j); } } }
+    if (hit < 0) continue;
+    const path = []; for (let x = prev.get(hit); x !== a && x >= 0; x = prev.get(x)) path.push(x);
+    if (path.length > 4) continue;
+    path.forEach(j => { road[j] = 1; }); loops++;
+  }
+  // does it look right? one network, not too much or too little road, no slabs bigger than a 2x2 roundabout
+  const R = (r, c) => inG(r, c) && road[cid(r, c)];
+  const all = [...road.keys()].filter(i => road[i]), seen = new Set([all[0]]), qq = [all[0]];
+  while (qq.length) { const v = qq.shift(); N4(v).forEach(j => { if (road[j] && !seen.has(j)) { seen.add(j); qq.push(j); } }); }
+  if (seen.size !== all.length) return null;
+  const frac = all.length / (NC * NC); if (frac < .2 || frac > .36) return null;
+  // streets that ended up side by side make wide slabs of tarmac: thin them out, one cell at a time, keeping the network joined
+  const findBad = () => {
+    const bl = [];
+    for (let r = 0; r < NC; r++) for (let c = 0; c < NC; c++) {
+      if (R(r, c) && R(r, c + 1) && R(r, c + 2) && R(r + 1, c) && R(r + 1, c + 1) && R(r + 1, c + 2)) return [[r, c], [r, c + 1], [r, c + 2], [r + 1, c], [r + 1, c + 1], [r + 1, c + 2]];
+      if (R(r, c) && R(r + 1, c) && R(r + 2, c) && R(r, c + 1) && R(r + 1, c + 1) && R(r + 2, c + 1)) return [[r, c], [r + 1, c], [r + 2, c], [r, c + 1], [r + 1, c + 1], [r + 2, c + 1]];
+      if (R(r, c) && R(r, c + 1) && R(r + 1, c) && R(r + 1, c + 1)) { const t = bl.find(([a, b]) => Math.abs(a - r) <= 2 && Math.abs(b - c) <= 2); if (t) return [[r, c], [r, c + 1], [r + 1, c], [r + 1, c + 1]]; bl.push([r, c]); }
+    }
+    return null;
+  };
+  for (let g = 0; g < 80; g++) {
+    const bad = findBad(); if (!bad) break;
+    let fixed = false;
+    for (const [r, c] of bad.sort(() => Math.random() - .5)) {
+      const i = cid(r, c); if (r >= M0 - 1 && r <= M0 + 2 && c >= M0 - 1 && c <= M0 + 2) continue; // never the ring road
+      road[i] = 0; if (comps().length === 1) { fixed = true; break; } road[i] = 1;
+    }
+    if (!fixed) return null;
+  }
+  if (findBad()) return null;
+  const blocks = [];
+  for (let r = 0; r < NC - 1; r++) for (let c = 0; c < NC - 1; c++) if (R(r, c) && R(r, c + 1) && R(r + 1, c) && R(r + 1, c + 1)) blocks.push([r, c]);
+  // zones for the land between the streets: the nearest neighbourhood's kind, downtown round the plaza
+  const zone = new Array(NC * NC).fill('yard');
+  for (let i = 0; i < NC * NC; i++) {
+    if (road[i]) { zone[i] = 'road'; continue; }
+    if (resv[i]) { zone[i] = 'momo'; continue; }
+    const r = i / NC | 0, c = i % NC;
+    if (r === 0 || c === 0 || r === NC - 1 || c === NC - 1) { zone[i] = 'edge'; continue; }
+    const ring = ringOf(r, c);
+    if (ring < 5) { zone[i] = 'down'; continue; }
+    let best = null, bd = 1e9; dists.forEach(d => { const dd = Math.hypot(d.r - r, d.c - c); if (dd < bd) { bd = dd; best = d; } });
+    if (ring < 9) zone[i] = bd < 6 && ['houses', 'campus', 'market'].includes(best.t) ? best.t : 'houses';
+    else zone[i] = bd < 5 && ['park', 'market'].includes(best.t) ? best.t : ((r >> 1) * 7 + (c >> 1) * 3) % 5 < 2 ? 'market' : 'park';
+  }
+  return {road, zone, blocks, M0, dists, loops};
+}
+function genLayout() { for (let t = 0; t < 400; t++) { const m = tryLayout(); if (m) return m; } throw new Error('no layout'); }
+
+/* --- building the city for one game --- */
+const ZONE_FILL = {start: '#8cc457', down: '#d3c9b6', market: '#e6d0a4', houses: '#9ac667', park: '#85c152', campus: '#b9d797', yard: '#90c65f', edge: '#80b652', momo: '#e6dac8'};
+function buildCity() {
+  floaters.clear();
+  if (city) { city.meshes.forEach(m => { world.remove(m); m.dispose && m.dispose(); }); city.debris.forEach(d => world.remove(d.m)); world.remove(city.ground); city.ground.children.forEach(m => m.geometry.dispose()); }
+  city = {objs: [], movers: [], debris: [], hash: new Map(), meshes: [], ground: null, start: null};
+  const lay = genLayout(); city.lay = lay;
+  const {road, zone, M0} = lay, isRoad = (r, c) => inG(r, c) && road[cid(r, c)] === 1;
+  const plan = [];               // [kindId, x, z, ry, scale, mover]
+  const put = (id, x, z, ry = rnd(0, Math.PI * 2), sc = rnd(.92, 1.08), mov = null) => plan.push([id, x, z, ry, sc, mov]);
+  const small = ['cup', 'cone', 'coin', 'flowerP', 'banhmi', 'can', 'duck', 'cup', 'coin', 'coffee', 'cupT', 'phone', 'gift', 'stool', 'lantern', 'ball'];
+  const sprinkle = (x0, z0, w, d, n, list = small) => { n = Math.round(n * (LITE ? .6 : .85)); for (let k = 0; k < n; k++) put(pick(list), x0 + rnd(.3, w - .3), z0 + rnd(.3, d - .3)); };
+  const people = (x0, z0, w, d, n) => { if (LITE && Math.random() < .4) n = Math.max(0, n - 1); for (let k = 0; k < n; k++) put(pick(['personP', 'personB', 'personY']), x0 + rnd(.5, w - .5), z0 + rnd(.5, d - .5), rnd(0, 6.3), rnd(.92, 1.06), {t: 'walk', x0, z0, w, d}); };
+  const used = new Uint8Array(NC * NC);
+  city.ponds = [];
+  // the two landmarks: MoMo in the plaza, Primary on the nearest free 2x2 lot
+  put('momo', cellX(M0) + S / 2, cellX(M0) + S / 2, 0, 1);
+  for (let r = M0 - 1; r <= M0 + 2; r++) for (let c = M0 - 1; c <= M0 + 2; c++) used[cid(r, c)] = 1;
+  {
+    let best = null, bd = 1e9;
+    for (let r = 1; r < NC - 2; r++) for (let c = 1; c < NC - 2; c++) {
+      const cells = [cid(r, c), cid(r, c + 1), cid(r + 1, c), cid(r + 1, c + 1)];
+      if (cells.some(i => road[i] || used[i] || zone[i] === 'edge')) continue;
+      const front = cells.some(i => N4(i).some(j => road[j])), d = Math.hypot(r + .5 - M0 - .5, c + .5 - M0 - .5);
+      if (front && d > 3 && d < bd) { bd = d; best = [r, c, cells]; }
+    }
+    if (best) { const [r, c, cells] = best; cells.forEach(i => { used[i] = 1; zone[i] = 'down'; }); put('primary', cellX(c) + S / 2, cellX(r) + S / 2, 0, 1); city.primaryCells = cells; city.plazas = [cells]; }
+  }
+  // the giant MoMo wallet and piggy bank: free 2x2 lots in the middle ring, on opposite sides of the city
+  {
+    const lots = [];
+    for (let r = 1; r < NC - 2; r++) for (let c = 1; c < NC - 2; c++) {
+      const cells = [cid(r, c), cid(r, c + 1), cid(r + 1, c), cid(r + 1, c + 1)];
+      if (cells.some(i => road[i] || used[i] || zone[i] === 'edge')) continue;
+      const d = Math.max(Math.abs(r + .5 - M0 - .5), Math.abs(c + .5 - M0 - .5));
+      if (d >= 6 && d <= 10 && cells.some(i => N4(i).some(j => road[j]))) lots.push([r, c, cells]);
+    }
+    const placed = [];
+    for (const id of ['walletM', 'pigM']) {
+      let best = null, bs = -1;
+      lots.forEach(l => { if (l[2].some(i => used[i])) return; const x = cellX(l[1]) + S / 2, z = cellX(l[0]) + S / 2, d = placed.length ? Math.min(...placed.map(([a, b]) => Math.hypot(a - x, b - z))) : 99; const sc = d + Math.random() * 6; if (sc > bs) { bs = sc; best = l; } });
+      if (!best) continue; const [r, c, cells] = best, x = cellX(c) + S / 2, z = cellX(r) + S / 2;
+      cells.forEach(i => { used[i] = 1; zone[i] = 'down'; }); put(id, x, z, Math.round(rnd(0, 3)) * Math.PI / 2, 1); placed.push([x, z]); city.plazas.push(cells);
+    }
+  }
+  // the start: a quiet cell far from the middle, in a park or the houses, with room around it
+  {
+    let best = null, bd = -1;
+    for (let r = 2; r < NC - 2; r++) for (let c = 2; c < NC - 2; c++) {
+      const i = cid(r, c); if (road[i] || used[i] || !['park', 'market'].includes(zone[i])) continue;
+      const free = N4(i).filter(j => !road[j]).length; if (free < 2 || !N4(i).some(j => road[j])) continue;
+      const d = Math.hypot(r - M0, c - M0) + Math.random() * 3; if (d > bd) { bd = d; best = i; }
+    }
+    city.start = [cellX(best % NC), cellX(best / NC | 0)]; city.startCell = best;
+    // a little open green round the start (no trees to get stuck on), with market stalls just beyond it
+    const sr = best / NC | 0, sc0 = best % NC;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const j = cid(sr + a, sc0 + b); if (inG(sr + a, sc0 + b) && !road[j] && !used[j] && zone[j] !== 'edge') zone[j] = 'start'; }
+    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { if (Math.max(Math.abs(a), Math.abs(b)) < 2 || !inG(sr + a, sc0 + b)) continue; const j = cid(sr + a, sc0 + b); if (!road[j] && !used[j] && zone[j] === 'park' && Math.random() < .45) zone[j] = 'market'; }
+  }
+  // what stands on each piece of land between the streets
+  for (let i = 0; i < NC * NC; i++) {
+    if (road[i] || used[i]) continue;
+    const r = i / NC | 0, c = i % NC, x = cellX(c), z = cellX(r), x0 = x - S / 2, z0 = z - S / 2, t = zone[i];
+    const fronts = D4.filter(([a, b]) => isRoad(r + a, c + b)), front = fronts.length ? pick(fronts) : null;
+    const ry = front ? Math.atan2(front[1], front[0]) : rnd(0, 6.3);               // face the street
+    const back = (k) => front ? [x - front[1] * k, z - front[0] * k] : [x, z];    // pushed back from the street
+    if (t === 'edge') { for (let k = 0; k < 3; k++) put(pick(['pine', 'pine2', 'tree', 'bush']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6)); sprinkle(x0, z0, S, S, 2, ['flowerP', 'flowerY']); continue; }
+    if (!front && t !== 'park' && t !== 'start') { // land with no street of its own: a garden
+      for (let k = 0; k < 2; k++) put(pick(['tree', 'pine', 'bush', 'pine2']), x0 + rnd(.7, S - .7), z0 + rnd(.7, S - .7));
+      if (Math.random() < .5) put('bench', x + rnd(-.8, .8), z + rnd(-.8, .8)); sprinkle(x0, z0, S, S, 5, [...small, 'flowerP', 'flowerY']); people(x0, z0, S, S, Math.random() < .4 ? 1 : 0);
+      if (Math.random() < .3) put(pick(['cat', 'dog']), x + rnd(-1, 1), z + rnd(-1, 1));
+      continue;
+    }
+    if (t === 'down') {
+      const roll = Math.random(), [bx, bz] = back(.15);
+      if (roll < .5) put(pick(['office', 'office2', 'office3', 'office4', 'office5', 'hotel']), bx, bz, ry, rnd(.95, 1.05));
+      else if (roll < .62) put(pick(['replica', 'water']), bx, bz, ry, 1);
+      else if (roll < .8) put('cafe', bx, bz, ry, 1);
+      else { put('kiosk', x - .8, z, ry); put('cart', x + .9, z + .6); }
+      sprinkle(x0, z0, S, S, 5, ['cup', 'coin', 'can', 'banhmi', 'cone']); people(x0, z0, S, S, 1 + (Math.random() < .5));
+    } else if (t === 'start') { // open lawn: lots of tiny things, a few bikes and benches, nothing to get stuck on
+      sprinkle(x0, z0, S, S, 9, [...small, 'flowerP', 'flowerY', 'duck', 'cup']); people(x0, z0, S, S, Math.random() < .6 ? 1 : 0);
+      if (Math.random() < .5) put(pick(['bench', 'bike', 'scooter', 'bin', 'hydrant']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));
+      if (Math.random() < .35) put(pick(['cat', 'dog']), x + rnd(-1, 1), z + rnd(-1, 1));
+    } else if (t === 'market') {
+      put(pick(['kiosk', 'cart', 'tent', 'fruit']), x - .8, z - .6, ry); put(pick(['cart', 'kiosk', 'tent', 'fruit', 'vending']), x + .8, z + .7, ry);
+      for (let q = 0; q < 2; q++) if (Math.random() < .5) put('stool', x + rnd(-1.4, 1.4), z + rnd(-1.4, 1.4));
+      if (Math.random() < .6) put(pick(['scooter', 'scooterM', 'bike']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2), rnd(0, 6));
+      if (front && Math.random() < .3) { const fx = x + front[1] * 1.5, fz = z + front[0] * 1.5; put(pick(['carR', 'carB', 'carG', 'carK', 'carY', 'pickup', 'minivan', 'icecream', 'retro', 'ev', 'jeep']), fx, fz, ry + (Math.random() < .5 ? 0 : Math.PI), 1); }
+      sprinkle(x0, z0, S, S, 7, [...small, 'banhmi', 'cup', 'cup']); people(x0, z0, S, S, 2);
+    } else if (t === 'houses' || t === 'campus') {
+      const [bx, bz] = back(.35), id = t === 'campus' ? (Math.random() < .5 ? 'dorm' : pick(['condo', 'houseD', 'shop'])) : pick(['houseA', 'houseB', 'houseC', 'houseF', 'houseG', 'houseI', 'houseH', 'houseE', 'houseD', 'houseD2', 'houseD3', 'shop', 'condo']);
+      put(id, bx, bz, ry, rnd(.95, 1.05));
+      const fx = x + front[1] * 1.45, fz = z + front[0] * 1.45, side = [front[0], -front[1]]; // the strip in front of the house
+      if (Math.random() < .7) put(pick(t === 'campus' ? ['bike', 'bike', 'scooter'] : ['scooter', 'scooter', 'scooterM', 'bike', 'pkl', 'cruiser']), fx + side[0] * 1.1, fz + side[1] * 1.1, ry + (Math.random() < .5 ? 0 : Math.PI));
+      if (Math.random() < .25 && t === 'houses') put(pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'pickup', 'superY', 'superO', 'muscle', 'convert', 'retro', 'jeep', 'ev', 'ev']), fx - side[0] * .6, fz - side[1] * .6, ry + (Math.random() < .5 ? 0 : Math.PI), 1);
+      put(pick(['flowerP', 'flowerY', 'bush']), fx + side[0] * 1.6, fz + side[1] * 1.6);
+      if (Math.random() < .15) put(pick(['cart', 'kiosk']), fx - side[0] * 1.3, fz - side[1] * 1.3, ry);
+      sprinkle(x0, z0, S, S, 4); if (Math.random() < .5) people(x0, z0, S, S, 1); if (Math.random() < .25) put(pick(['cat', 'dog']), x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));
+    } else { // park and quiet yards
+      const pond = t === 'park' && city.ponds.length < 5 && Math.random() < .12 && i !== city.startCell;
+      if (pond) { city.ponds.push([x, z]); for (let k = 0; k < 3; k++) put('duck', x + rnd(-.8, .8), z + rnd(-.6, .6)); put('bench', x + 1.4, z - 1.3, 0); }
+      else {
+        if (i !== city.startCell) for (let k = 0; k < 2; k++) put(pick(['tree', 'tree', 'pine', 'bush', 'pine2']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6));
+        if (Math.random() < .5) put('bench', x + rnd(-1, 1), z + rnd(-1, 1));
+        sprinkle(x0, z0, S, S, 5, [...small, 'flowerP', 'flowerY', 'duck']); people(x0, z0, S, S, Math.random() < .6 ? 1 : 0);
+        if (Math.random() < .4) put(pick(['cat', 'dog', 'bike', 'scooter', 'bench', 'kumquat', 'ball']), x + rnd(-1, 1), z + rnd(-1, 1));
+        if (t === 'park' && Math.random() < .12) put(pick(['fountain', 'slide']), x + rnd(-.5, .5), z + rnd(-.5, .5), ry);
+        if (Math.random() < .2) put(pick(['cart', 'kiosk']), x + rnd(-.8, .8), z + rnd(-.8, .8), ry);
+      }
+    }
+  }
+  // street furniture: lamps on straight streets, traffic lights at junctions, bins and hydrants, bits on the sidewalks
+  for (let i = 0; i < NC * NC; i++) {
+    if (!road[i]) continue;
+    const r = i / NC | 0, c = i % NC, x = cellX(c), z = cellX(r), R4 = D4.map(([a, b]) => isRoad(r + a, c + b)), n = R4.filter(Boolean).length;
+    const corners = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+    if (n >= 3 && (r * 7 + c) % 3) { const [a, b] = pick(corners); put('tlight', x + b * 1.6, z + a * 1.6, Math.atan2(-b, -a), 1); }
+    else if (n === 2 && (R4[0] && R4[1] || R4[2] && R4[3]) && (r + c) % 2 === 0) { const vert = R4[0]; const s = (r + c) % 4 ? 1 : -1; put('lamp', x + (vert ? s * 1.6 : 0), z + (vert ? 0 : s * 1.6), vert ? (s > 0 ? Math.PI : 0) : (s > 0 ? Math.PI / 2 : -Math.PI / 2), 1); }
+    // sidewalk bits on the sides with no street
+    D4.forEach(([a, b], k) => {
+      if (R4[k]) return; const sx = x + b * 1.6, sz = z + a * 1.6;
+      if (Math.random() < .7) put(pick([...small, 'cone', 'can']), sx + (a ? rnd(-1.6, 1.6) : 0), sz + (b ? rnd(-1.6, 1.6) : 0));
+      if (n === 2 && Math.random() < .05) put(pick(['busStop', 'vending']), x + b * 1.85, z + a * 1.85, Math.atan2(-b, -a), 1);
+      if (Math.random() < .12) put(pick(['bin', 'hydrant', 'mailbox', 'kumquat', 'lantern']), sx + (a ? rnd(-1.2, 1.2) : 0), sz + (b ? rnd(-1.2, 1.2) : 0), Math.atan2(-b, -a));
+    });
+  }
+  // traffic: cars, buses and scooters drive the streets, turning at junctions
+  const roads = [...road.keys()].filter(i => road[i]);
+  const nCars = Math.round(roads.length / 4.5);
+  const carCells = roads.slice().sort(() => Math.random() - .5);
+  for (let k = 0; k < nCars; k++) {
+    const cell = carCells[k % carCells.length], nb = N4(cell).filter(j => road[j]); if (!nb.length) continue;
+    const kid = Math.random() < .09 ? 'bus' : Math.random() < .28 ? pick(['scooterR', 'scooterR2', 'scooterMR', 'scooterMR', 'pklR', 'cruiserR', 'cycloR']) : pick(['carR', 'carB', 'carW', 'carG', 'carK', 'carY', 'suvB', 'carSport', 'taxi', 'taxi', 'van', 'pickup', 'minivan', 'ambulance', 'icecream', 'superY', 'superO', 'superG', 'muscle', 'convert', 'retro', 'jeep', 'limo', 'ev', 'ev', 'police']);
+    put(kid, cellX(cell % NC), cellX(cell / NC | 0), 0, 1, {t: 'drive', cell, from: pick(nb), to: -1, u: Math.random(), sp: kid === 'bus' ? rnd(1.6, 2.1) : kid === 'cycloR' ? rnd(1.1, 1.4) : ['pklR', 'carSport', 'superY', 'superO', 'superG', 'muscle'].includes(kid) ? rnd(2.9, 3.5) : kid.startsWith('scoot') ? rnd(1.9, 2.5) : rnd(2.2, 3)});
+  }
+  // the start: nothing big right there, and a little feast of tiny things around it
+  const [sx, sz] = city.start;
+  const clear = (x, z, id) => { const d = Math.hypot(x - sx, z - sz); return d < .9 || (d < 3.2 && KINDS[id].s > R0 * EAT); };
+  for (let k = 0; k < 28; k++) { const a = rnd(0, 6.3), d = rnd(1.1, 4); put(pick(small), sx + Math.cos(a) * d, sz + Math.sin(a) * d); }
+  // instanced meshes, one per kind
+  // nothing stands inside anything else: the biggest things are placed first, then each smaller thing (and each person)
+  // keeps its spot if it is free, or looks for a free one close by, or is left out. Nothing still stands on the tarmac
+  const onTarmac = (x, z) => {
+    const c = Math.floor((x + H) / S), r = Math.floor((z + H) / S); if (!inG(r, c) || !road[cid(r, c)]) return false;
+    const lx = x - cellX(c), lz = z - cellX(r), A = ASW / 2 + .1; if (Math.abs(lx) < A && Math.abs(lz) < A) return true;
+    return D4.some(([a, b]) => isRoad(r + a, c + b) && (b ? Math.sign(lx) === b && Math.abs(lz) < A : Math.sign(lz) === a && Math.abs(lx) < A));
+  };
+  const occ = new Map(), gk = (x, z) => (Math.floor(x / 2) + 500) * 1000 + Math.floor(z / 2) + 500;
+  const fits = (x, z, r) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const Lq = occ.get(gk(x + a * 2, z + b * 2)); if (Lq) for (const q of Lq) if (Math.hypot(q[0] - x, q[1] - z) < (q[2] + r) * .8) return false; } return true; };
+  const take = (x, z, r) => { const k = gk(x, z); (occ.get(k) || occ.set(k, []).get(k)).push([x, z, r]); };
+  const kept = [], order = plan.filter(p => !p[5] || p[5].t === 'walk').sort((a, b) => KINDS[b[0]].s * b[4] - KINDS[a[0]].s * a[4]);
+  for (const p of order) {
+    if (!p[5] && clear(p[1], p[2], p[0])) continue;
+    const r = KINDS[p[0]].s * p[4], big = KINDS[p[0]].s >= 1;
+    let x = p[1], z = p[2], ok = big || (fits(x, z, r) && !onTarmac(x, z));
+    for (let t = 0; !ok && t < 8; t++) {
+      x = p[1] + rnd(-1.4, 1.4); z = p[2] + rnd(-1.4, 1.4);
+      if (p[5]) { x = Math.min(p[5].x0 + p[5].w - .3, Math.max(p[5].x0 + .3, x)); z = Math.min(p[5].z0 + p[5].d - .3, Math.max(p[5].z0 + .3, z)); }
+      ok = fits(x, z, r) && !onTarmac(x, z);
+    }
+    if (!ok || Math.abs(x) > H - .2 || Math.abs(z) > H - .2) continue;
+    p[1] = x; p[2] = z; take(x, z, r); kept.push(p);
+  }
+  plan.filter(p => p[5] && p[5].t === 'drive').forEach(p => kept.push(p));
+  // one instanced mesh per kind and per chunk of the city (3x3), so chunks out of view are not drawn at all;
+  // things that move (people, traffic) get one mesh per kind for the whole city
+  const NCH = 3, CW = L / NCH, chunkOf = p => p[5] ? 'm' : Math.min(NCH - 1, Math.floor((p[1] + H) / CW)) + ',' + Math.min(NCH - 1, Math.floor((p[2] + H) / CW));
+  const per = new Map(); kept.forEach(p => { const key = p[0] + '|' + chunkOf(p); (per.get(key) || per.set(key, []).get(key)).push(p); });
+  city.chunks = [];
+  per.forEach((list, key) => {
+    const [id, ch] = key.split('|'), k = KINDS[id], im = new THREE.InstancedMesh(k.geo, MAT, list.length);
+    if (ch !== 'm') { const [cx, cz] = ch.split(',').map(Number), c = new THREE.Vector3(-H + (cx + .5) * CW, k.h / 2, -H + (cz + .5) * CW); city.chunks.push({im, h: k.h, sphere: new THREE.Sphere(c, CW * .75 + k.h / 2 + 2)}); }
+    im.castShadow = !LITE; im.receiveShadow = !LITE; im.frustumCulled = false;
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    list.forEach((p, n) => {
+      const o = {k, im, n, x: p[1], z: p[2], ry: p[3], sc: p[4], s: k.s * p[4], alive: true, mov: p[5] ? {...p[5], wt: rnd(0, 3), vx: 0, vz: 0, stop: 0} : null};
+      if (o.mov && o.mov.t === 'drive') { o.mov.to = nextCell(o.mov.cell, o.mov.from); placeCar(o); }
+      setInst(o); city.objs.push(o); if (o.mov) city.movers.push(o); else hashAdd(o);
+    });
+    world.add(im); city.meshes.push(im);
+  });
+  city.landmarks = city.objs.filter(o => o.k.landmark);
+  city.cars = city.movers.filter(o => o.mov.t === 'drive'); city.cars.forEach((o, k) => { o.uid = k; });
+  const grp = new Map(); city.movers.forEach(o => { if (o.mov.t !== 'walk') return; const k = o.mov.x0 + ',' + o.mov.z0; (grp.get(k) || grp.set(k, []).get(k)).push(o); o.mov.grp = grp.get(k); });
+  city.ground = makeGround(lay); world.add(city.ground);
+}
+function setInst(o) { _m4.compose(_v.set(o.x, o.y || 0, o.z), _q.setFromEuler(_e.set(o.tilt || 0, o.ry, 0)), _s3.set(o.sc, o.sc, o.sc)); o.im.setMatrixAt(o.n, _m4); o.im.instanceMatrix.needsUpdate = true; }
+function hideInst(o) { _m4.makeScale(0, 0, 0); o.im.setMatrixAt(o.n, _m4); o.im.instanceMatrix.needsUpdate = true; }
+const UP = new THREE.Vector3(0, 1, 0);
+
+/* traffic on the street cells: each car crosses a cell from the edge it came in by to the edge it leaves by,
+   along a curve through the cell centre (so it turns smoothly), keeping to the right-hand lane */
+function nextCell(cell, from) {
+  const nb = N4(cell).filter(j => city.lay.road[j]), opts = nb.filter(j => j !== from);
+  return opts.length ? pick(opts) : from;
+}
+const UT_IN = .8, UT_R = 1.05, UT_ARC = Math.PI * Math.sqrt((.66 * .66 + UT_R * UT_R) / 2), UT_LEN = 2 * UT_IN + UT_ARC;
+function placeCar(o) {
+  const m = o.mov, c = m.cell, cx = cellX(c % NC), cz = cellX(c / NC | 0);
+  const ex = cellX(m.from % NC), ez = cellX(m.from / NC | 0), tx = cellX(m.to % NC), tz = cellX(m.to / NC | 0);
+  const Ex = (cx + ex) / 2, Ez = (cz + ez) / 2, Xx = (cx + tx) / 2, Xz = (cz + tz) / 2, u = m.u, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), d = u * u;
+  let px = a * Ex + b * cx + d * Xx, pz = a * Ez + b * cz + d * Xz;
+  let fx = 2 * (1 - u) * (cx - Ex) + 2 * u * (Xx - cx), fz = 2 * (1 - u) * (cz - Ez) + 2 * u * (Xz - cz);
+  if (m.from === m.to) {   // dead end: drive in, swing round in a U-turn across to the other lane, drive back out
+    let ix = cx - Ex, iz = cz - Ez; const il = Math.hypot(ix, iz) || 1; ix /= il; iz /= il; const nx = -iz, nz = ix;
+    const t = u * UT_LEN; let a, l; // a: distance in from the cell edge, l: sideways (+ your lane, - the other)
+    if (t < UT_IN) { a = t; l = .66; fx = ix; fz = iz; }
+    else if (t < UT_IN + UT_ARC) { const th = (t - UT_IN) / UT_ARC * Math.PI; a = UT_IN + UT_R * Math.sin(th); l = .66 * Math.cos(th); fx = ix * UT_R * Math.cos(th) - nx * .66 * Math.sin(th); fz = iz * UT_R * Math.cos(th) - nz * .66 * Math.sin(th); }
+    else { a = UT_IN - (t - UT_IN - UT_ARC); l = -.66; fx = -ix; fz = -iz; }
+    const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+    o.x = Ex + ix * a + nx * l; o.z = Ez + iz * a + nz * l; o.ry = Math.atan2(-fz, fx); m.fx = fx; m.fz = fz; return;
+  }
+  const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+  o.x = px - fz * .66; o.z = pz + fx * .66; o.ry = Math.atan2(-fz, fx); m.fx = fx; m.fz = fz;
+}
+
+/* ground: real flat geometry (crisp at any size). Kerb, sidewalk and asphalt are drawn per street cell as a rounded
+   square plus an arm towards each joining street, MoMo City chapter 1 style, so corners come out rounded */
+const PLANE = new THREE.PlaneGeometry(1, 1), DISC = new THREE.CircleGeometry(1, 28);
+const RSQ = {};
+function rsqGeo(w, r) { const k = w + '|' + r; if (RSQ[k]) return RSQ[k]; const s = new THREE.Shape(), h = w / 2; s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return RSQ[k] = new THREE.ShapeGeometry(s, 4); }
+const flat = (x, z, w, d, y, c, a = 0) => part(PLANE, c, [x, y, z], [-Math.PI / 2, 0, a], [w, d, 1]);
+const disc = (x, z, rx, rz, y, c, a = 0) => part(DISC, c, [x, y, z], [-Math.PI / 2, 0, a], [rx, rz, 1]);
+const rsq = (x, z, w, r, y, c) => part(rsqGeo(w, r), c, [x, y, z], [-Math.PI / 2, 0, 0], [1, 1, 1]);
+function makeGround(lay) {
+  const {road, zone, blocks} = lay, parts = [], Y0 = .01, Y1 = .03, Y2 = .05, Y3 = .07, Y4 = .09, Y5 = .11;
+  const isR = (r, c) => inG(r, c) && road[cid(r, c)] === 1;
+  for (let i = 0; i < NC * NC; i++) if (!road[i]) parts.push(flat(cellX(i % NC), cellX(i / NC | 0), S + .02, S + .02, Y0, ZONE_FILL[zone[i]] || ZONE_FILL.yard));
+  const shape = (r, c, w, rad, y, col) => {
+    const x = cellX(c), z = cellX(r); parts.push(rsq(x, z, w, rad, y, col));
+    D4.forEach(([a, b]) => { if (!isR(r + a, c + b)) return; parts.push(flat(x + b * S / 4, z + a * S / 4, b ? S / 2 : w, a ? S / 2 : w, y, col)); });
+  };
+  for (let i = 0; i < NC * NC; i++) if (road[i]) { const r = i / NC | 0, c = i % NC; shape(r, c, KBW, .7, Y1, '#bdb6a6'); shape(r, c, SWW, .62, Y2, '#e0dbcd'); shape(r, c, ASW, .06, Y3, '#6f7585'); }
+  // kerb stones: a low raised strip all along the edge of the tarmac (each arm's two sides, and each side with no arm)
+  const KH = .14, KW = .16, kerb = (x, z, w, d) => parts.push(part(PRIM.box, '#d9d3c4', [x, KH / 2, z], [0, 0, 0], [w, KH, d]));
+  for (let i = 0; i < NC * NC; i++) {
+    if (!road[i]) continue;
+    const r = i / NC | 0, c = i % NC, x = cellX(c), z = cellX(r), A = ASW / 2, E = S / 2, inBlockCorner = (a, b) => isR(r + a, c) && isR(r, c + b) && isR(r + a, c + b);
+    D4.forEach(([a, b]) => {
+      if (isR(r + a, c + b)) { // the arm's two sides, from the centre square out to the cell edge
+        for (const s2 of [-1, 1]) { if (inBlockCorner(a || s2, b || s2)) continue; const m = (A + E) / 2, L2 = E - A; kerb(x + (b ? b * m : s2 * (A + KW / 2)), z + (a ? a * m : s2 * (A + KW / 2)), b ? L2 : KW, a ? L2 : KW); }
+      } else kerb(x + b * (A + KW / 2), z + a * (A + KW / 2), b ? KW : 2 * A + 2 * KW, a ? KW : 2 * A + 2 * KW);
+    });
+  }
+  // roundabout islands where a 2x2 of street meets
+  blocks.forEach(([r, c]) => { const x = cellX(c) + S / 2, z = cellX(r) + S / 2; parts.push(rsq(x, z, 1.7, .5, Y4, '#bdb6a6'), rsq(x, z, 1.55, .45, Y4 + .01, '#e0dbcd'), rsq(x, z, 1.2, .35, Y5, '#79b63c')); });
+  // markings: dashed centre lines (one stroke edge -> centre -> edge), zebra crossings at junctions
+  for (let i = 0; i < NC * NC; i++) {
+    if (!road[i]) continue;
+    const r = i / NC | 0, c = i % NC, x = cellX(c), z = cellX(r), R4 = D4.map(([a, b]) => isR(r + a, c + b)), n = R4.filter(Boolean).length;
+    const inBlock = blocks.some(([br, bc]) => r >= br && r <= br + 1 && c >= bc && c <= bc + 1);
+    if (inBlock) continue;
+    if (n <= 2) D4.forEach(([a, b], k) => { if (!R4[k]) return; for (const t of [.55, 1.55]) parts.push(flat(x + b * t, z + a * t, b ? .6 : .12, a ? .6 : .12, Y4, '#ffffff')); });
+    else D4.forEach(([a, b], k) => { if (!R4[k]) return; for (let q = 0; q < 5; q++) { const o = -1 + q * .5; parts.push(flat(x + (b ? b * 1.65 : o), z + (a ? a * 1.65 : o), b ? .5 : .24, a ? .5 : .24, Y4, '#ffffff')); } });
+  }
+  // ponds, and the plazas round MoMo and Primary
+  (city.ponds || []).forEach(([x, z]) => parts.push(disc(x, z, 1.55, 1.25, Y1, '#c8c2b4', .3), disc(x, z, 1.4, 1.1, Y2, '#5fa8d0', .3), disc(x, z, 1.2, .9, Y3, '#7cc3e8', .3)));
+  const mc = cellX(lay.M0) + S / 2; parts.push(disc(mc, mc, 3.9, 3.9, Y1, '#ffffff'), disc(mc, mc, 3.7, 3.7, Y2, '#ffd0e3'));
+  (city.plazas || []).forEach(cells => { const i = cells[0], x = cellX(i % NC) + S / 2, z = cellX(i / NC | 0) + S / 2; parts.push(rsq(x, z, 7.4, 1.2, Y1, '#f3e9da'), rsq(x, z, 6, 1, Y2, '#ffe3ef')); });
+  const ground = new THREE.Mesh(merge(parts), LITE ? MAT : GROUND_MAT); ground.receiveShadow = !LITE;
+  // the city stands on a thick slab of earth, like a diorama on a table
+  const slab = new THREE.Mesh(rboxGeo(L + .8, 2.4, L + .8, 1.2).clone(), MAT);
+  { const g = slab.geometry, pos = g.attributes.position, nor = (g.computeVertexNormals(), g.attributes.normal), col = new Float32Array(pos.count * 3), cT = lin('#7cb455'), cS = lin('#a07a56'), cG = lin('#6aa346');
+    for (let k = 0; k < pos.count; k++) { const y = pos.getY(k), cc = nor.getY(k) > .55 ? cT : y > .9 ? cG : cS; col[k * 3] = cc.r; col[k * 3 + 1] = cc.g; col[k * 3 + 2] = cc.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  slab.position.y = -1.2; slab.receiveShadow = !LITE;
+  const grp = new THREE.Group(); grp.add(ground, slab); return grp;
+}
+
+/* ---------------- scenery outside the city: built once, never edible ----------------
+   North: wooded hills under MoMo City's pointed grey peaks with snow caps. West: rice terraces. South: flower meadows.
+   East: a lake with sandy shores, peaks behind it. The land sits a little below the city slab, so the city reads as a diorama. */
+const smooth = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const noise2 = (x, z) => (Math.sin(x * .11) + Math.sin(z * .13 + 1.7) + Math.sin((x + z) * .07 + .5) + Math.sin((x - z) * .19) * .6) / 3.6;
+const IN = H + 2, LAKE = {x: H + 2 + 26, a: 22, b: H * .8}, LAND_Y = -1.4;                                       // where the land starts to rise
+function landAt(x, z) {
+  const dd = Math.max(Math.abs(x), Math.abs(z)) - IN, len = Math.hypot(x, z) || 1, ux = x / len, uz = z / len;
+  if (dd <= 0) return {h: -.04, w: [0, 0, 0, 0], dd};
+  const n = noise2(x, z), n2 = noise2(z * 1.7 + 40, x * 1.7 - 20);
+  const wN = Math.max(0, -uz) ** 2, wS = Math.max(0, uz) ** 2, wE = Math.max(0, ux) ** 2, wW = Math.max(0, -ux) ** 2, tot = wN + wS + wE + wW;
+  const hN = smooth(dd, 1, 30) * (7 + 4 * n) + smooth(dd, 0, 6) * 1;
+  const hW = Math.floor((smooth(dd, 1, 35) * (12 + 5 * n)) / 1.6) * 1.6;          // terraces: the height comes in steps
+  const hS = smooth(dd, 1, 30) * (4 + 4 * n) + smooth(dd, 45, 100) * 16;
+  const lk = ((x - LAKE.x) / LAKE.a) ** 2 + (z / LAKE.b) ** 2 + n2 * .25;          // an egg-shaped lake with a wobbly shore
+  const hE = lk < 1 ? -.2 - 1.4 * smooth(1 - lk, 0, .12) : .35 * smooth(dd, 0, 4) + smooth(lk, 1.3, 3) * (smooth(dd, 45, 85) * (18 + 10 * n) + Math.max(0, n2) * 2);
+  return {h: (hN * wN + hS * wS + hE * wE + hW * wW) / tot, w: [wN / tot, wS / tot, wE / tot, wW / tot], dd, n, n2, lk};
+}
+const sceneryParts = [];
+function makeScenery() {
+  const grp = new THREE.Group(), R = IN + (LITE ? 95 : 150), cell = LITE ? 6 : 3.6, seg = Math.ceil(R * 2 / cell), c0 = -R;
+  // height grid
+  const hs = new Float32Array((seg + 1) * (seg + 1));
+  for (let j = 0; j <= seg; j++) for (let i = 0; i <= seg; i++) hs[j * (seg + 1) + i] = landAt(c0 + i * cell, c0 + j * cell).h;
+  const pos = [], col = [], c = new THREE.Color();
+  const face = (ax, az, bx, bz, cx, cz, ha, hb, hc) => {
+    const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3, L0 = landAt(mx, mz), h = (ha + hb + hc) / 3, steep = Math.max(ha, hb, hc) - Math.min(ha, hb, hc);
+    const [wN, wS, wE, wW] = L0.w, r = Math.random();
+    if (h < -.6) c.set('#5fa8d0');
+    else if (wE > .4 && L0.lk < 1.3 && h < 1) c.set(r < .5 ? '#f1e3c4' : '#eadbb8');                // sandy shore
+    else if (h > 22 + L0.n * 4) c.set('#ffffff');                                                 // snow
+    else if (wW > .55 && h > .5 && h < 15) c.set(steep > 1.2 ? '#7fb352' : Math.round(h / 1.6) % 2 ? '#c8e47c' : '#8fd05e'); // rice terraces: ripe and young rice in steps
+    else if (h > 12 || steep > 4) c.set(r < .5 ? '#a49a90' : '#958b80');                          // rock
+    else c.set(r < .33 ? '#86bd5c' : r < .66 ? '#7cb455' : '#90c464');
+    c.convertSRGBToLinear(); pos.push(ax, ha, az, bx, hb, bz, cx, hc, cz);
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  };
+  for (let j = 0; j < seg; j++) for (let i = 0; i < seg; i++) {
+    const x0 = c0 + i * cell, z0 = c0 + j * cell, x1 = x0 + cell, z1 = z0 + cell;
+    if (Math.max(Math.abs(x0), Math.abs(x1)) < H - 1 && Math.max(Math.abs(z0), Math.abs(z1)) < H - 1) continue; // under the city
+    const h00 = hs[j * (seg + 1) + i], h10 = hs[j * (seg + 1) + i + 1], h01 = hs[(j + 1) * (seg + 1) + i], h11 = hs[(j + 1) * (seg + 1) + i + 1];
+    face(x0, z0, x0, z1, x1, z0, h00, h01, h10); face(x1, z0, x0, z1, x1, z1, h10, h01, h11);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  { const terr = new THREE.Mesh(g, LITE ? MAT : GROUND_MAT); terr.receiveShadow = !LITE; grp.add(terr); }
+  // the lake's surface and a far ground plane under everything
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshLambertMaterial({color: lin('#7cc3e8')}));
+  water.rotation.x = -Math.PI / 2; water.scale.set(LAKE.a * 1.5, LAKE.b * 1.5, 1); water.position.set(LAKE.x, -.35, 0); grp.add(water);
+  const far = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshLambertMaterial({color: lin('#7cb455')}));
+  far.rotation.x = -Math.PI / 2; far.position.y = -2; grp.add(far);
+  // trees, bushes and rocks on the land, merged into one mesh
+  const parts = [], place = (geo, x, y, z, sc, ry) => { const p = geo.clone(); _m4.compose(_v.set(x, y, z), _q.setFromAxisAngle(UP, ry), _s3.set(sc, sc, sc)); p.applyMatrix4(_m4); Object.keys(p.attributes).forEach(k => { if (k !== 'position' && k !== 'color') p.deleteAttribute(k); }); parts.push(p); };
+  const rock = merge([Sp(1, .7, 1.1, 0, .3, 0, '#a49a90', true), Sp(.6, .5, .6, .8, .2, .3, '#958b80', true)]);
+  const boat = merge([Bx(1.6, .3, .6, 0, .15, 0, '#c98b5a'), Bx(.08, 1.2, .08, 0, .8, 0, '#9a6a44'), Bx(.05, .9, .7, .1, .85, 0, '#ffffff', 0, 0, .1)]);
+  let placed = 0, tries = 0; const want = LITE ? 110 : 520;
+  while (placed < want && tries++ < want * 8) {
+    // most trees close to town, where you actually see them
+    const a = rnd(0, Math.PI * 2), ca = Math.cos(a), sa = Math.sin(a), m = Math.max(Math.abs(ca), Math.abs(sa)), rr = IN + 1 + Math.pow(Math.random(), 1.7) * (R - IN - 10);
+    const x = ca / m * rr + rnd(-3, 3), z = sa / m * rr + rnd(-3, 3), L0 = landAt(x, z);
+    if (L0.dd < 1.5 || L0.h < .05) continue;
+    const [wN, wS, wE, wW] = L0.w, h = L0.h;
+    if (wW > .6 && Math.random() < .85) continue;            // keep the terraces open
+    if (h > 14) { if (Math.random() < .15) { place(rock, x, h - .2, z, rnd(1.5, 3.5), rnd(0, 6)); placed++; } continue; }
+    const sc = rnd(1.4, 2.6) + Math.min(2.5, L0.dd / 40);
+    if (h > 6 || wN > .5) place(Math.random() < .5 ? KINDS.pine.geo : KINDS.pine2.geo, x, h - .1, z, sc, rnd(0, 6));
+    else if (Math.random() < .22) place(KINDS.bush.geo, x, h - .05, z, sc * .9, rnd(0, 6));
+    else if (Math.random() < .1) place(rock, x, h - .1, z, rnd(.6, 1.4), rnd(0, 6));
+    else place(KINDS.tree.geo, x, h - .1, z, sc, rnd(0, 6));
+    placed++;
+  }
+  // a thick belt of woods right outside town, the part players actually roll past
+  for (let k = 0; k < (LITE ? 90 : 320); k++) {
+    const a = rnd(0, Math.PI * 2), ca = Math.cos(a), sa = Math.sin(a), m = Math.max(Math.abs(ca), Math.abs(sa)), rr = IN + .8 + Math.pow(Math.random(), 1.4) * 16;
+    const x = ca / m * rr, z = sa / m * rr, L0 = landAt(x, z);
+    if (L0.h < .05 || (L0.w[3] > .6 && Math.random() < .7) || (L0.w[2] > .5 && L0.lk < 1.6)) continue;
+    const sc = rnd(1.3, 2.4), r = Math.random();
+    place(r < .45 ? KINDS.pine.geo : r < .85 ? KINDS.tree.geo : KINDS.bush.geo, x, L0.h - .1, z, sc, rnd(0, 6));
+  }
+  // flower patches and little bush clumps in the meadows near town
+  for (let k = 0; k < (LITE ? 10 : 44); k++) {
+    const a = rnd(0, Math.PI * 2), ca = Math.cos(a), sa = Math.sin(a), m = Math.max(Math.abs(ca), Math.abs(sa)), rr = IN + rnd(1.5, 26), cx = ca / m * rr, cz = sa / m * rr, L0 = landAt(cx, cz);
+    if (L0.h < .05 || L0.h > 6 || L0.w[3] > .6) continue;
+    const kd = KINDS[pick(['flowerY', 'flowerY', 'bush'])];
+    for (let q = 0; q < 16; q++) { const x = cx + rnd(-3, 3), z = cz + rnd(-3, 3), h = landAt(x, z).h; if (h > .05) place(kd.geo, x, h - .05, z, kd.id === 'bush' ? rnd(1, 1.6) : rnd(3, 4.5), rnd(0, 6)); }
+  }
+  for (let k = 0; k < 6; k++) { const z = rnd(-LAKE.b * .7, LAKE.b * .7), x = LAKE.x + rnd(-LAKE.a * .6, LAKE.a * .6); if (landAt(x, z).h < -1) place(boat, x, -.35, z, 1.4, rnd(0, 6)); }
+
+  // MoMo City's mountains: a base ring, a ridge ring, a shoulder ring and a blunt apex; the snowy ones get a zig-zag snow line
+  const seeded = n => { let v = n * 9301 + 49297; return () => { v = (v * 9301 + 49297) % 233280; return v / 233280; }; };
+  const peak = (seed, seg, snow, x, y, z, Rr, Hh, rot, rockC) => {
+    const Rn = seeded(seed), V = (a, b, c2) => new THREE.Vector3(a, b, c2), Pp = [], Q = [], T = [], off = Rn() * 6, pos2 = [], cols = [];
+    for (let k = 0; k < seg; k++) {
+      const a = off + (k + (Rn() - .5) * .25) / seg * Math.PI * 2, r = .92 + Rn() * .14; Pp.push(V(Math.cos(a) * r, 0, Math.sin(a) * r));
+      const a2 = a + (Rn() - .5) * .18, r2 = r * (.6 + Rn() * .07); Q.push(V(Math.cos(a2) * r2, .44 + Rn() * .06, Math.sin(a2) * r2));
+      const a3 = a2 + (Rn() - .5) * .15, r3 = r * (.27 + Rn() * .05); T.push(V(Math.cos(a3) * r3, .8 + Rn() * .05, Math.sin(a3) * r3));
+    }
+    const A = V((Rn() - .5) * .06, 1, (Rn() - .5) * .06), cR = lin(rockC), cS = lin('#ffffff');
+    const tri = (cc, a, b, c3) => { const nn = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c3, a)), m = V((a.x + b.x + c3.x) / 3, 0, (a.z + b.z + c3.z) / 3); (nn.dot(m) < 0 ? [a, c3, b] : [a, b, c3]).forEach(v => { pos2.push(v.x, v.y, v.z); cols.push(cc.r, cc.g, cc.b); }); };
+    for (let k = 0; k < seg; k++) {
+      const k2 = (k + 1) % seg; tri(cR, Pp[k], Pp[k2], Q[k2]); tri(cR, Pp[k], Q[k2], Q[k]);
+      if (snow) { const S1 = Q[k].clone().lerp(T[k], .45), S2 = Q[k2].clone().lerp(T[k2], .45), Mm = Q[k].clone().lerp(Q[k2], .5).lerp(T[k].clone().lerp(T[k2], .5), .12); tri(cR, Q[k], Q[k2], Mm); tri(cR, Q[k], Mm, S1); tri(cR, Q[k2], S2, Mm); tri(cS, S1, Mm, T[k]); tri(cS, Mm, S2, T[k2]); tri(cS, Mm, T[k2], T[k]); }
+      else { tri(cR, Q[k], Q[k2], T[k2]); tri(cR, Q[k], T[k2], T[k]); }
+      tri(snow ? cS : cR, T[k], T[k2], A);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos2, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    _m4.compose(_v.set(x, y, z), _q.setFromAxisAngle(UP, rot), _s3.set(Rr, Hh, Rr)); g.applyMatrix4(_m4); parts.push(g);
+  };
+  const ROCK = ['#8a94a8', '#949eb1', '#808b9f', '#9099ab'];
+  // [x, z, radius, height, rock colour, snow]: a staggered range in the north, peaks behind the lake, a few on the far sides
+  const MOUNTS = [[-70, -IN - 30, 17, 26, 0, 0], [-34, -IN - 52, 26, 44, 2, 1], [-4, -IN - 26, 15, 22, 1, 0], [30, -IN - 46, 24, 40, 3, 1], [64, -IN - 28, 16, 25, 0, 0], [100, -IN - 50, 22, 34, 2, 1], [-104, -IN - 44, 20, 30, 1, 1],
+    [IN + 66, -36, 17, 26, 0, 0], [IN + 78, 14, 22, 36, 2, 1], [IN + 60, 56, 14, 20, 3, 0], [-IN - 46, 72, 15, 22, 3, 0], [-IN - 64, -24, 18, 28, 0, 1], [40, IN + 70, 16, 22, 1, 0]];
+  MOUNTS.forEach(([x, z, Rr, Hh, v, snow], k) => {
+    const y = landAt(x, z).h - .6, Rn = seeded(k + 40);
+    peak(v * 7 + 3 + k, 7, !!snow, x, y, z, Rr, Hh, k * 1.3, ROCK[v]);
+    for (let j = 0; j < 1 + (Rn() < .5); j++) { const a = Rn() * 6.28, d = Rr * (.5 + Rn() * .15); peak(k * 5 + j + 11, 6, false, x + Math.cos(a) * d, y, z + Math.sin(a) * d, Rr * (.45 + Rn() * .12), Hh * (.42 + Rn() * .12), Rn() * 6, ROCK[(v + 1 + j) % 4]); }
+    for (let q = 0; q < (LITE ? 5 : 22); q++) { const a = Rn() * 6.28, d = Rr * (1 + Rn() * .45), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, L0 = landAt(px, pz); if (L0.h > -.1) place(Rn() < .5 ? KINDS.pine.geo : KINDS.pine2.geo, px, L0.h - .1, pz, rnd(2.2, 3.4), Rn() * 6); }
+  });
+  // split the trees and rocks into 8 slices round the city, so slices out of view are skipped
+  const slices = Array.from({length: 8}, () => []);
+  parts.forEach(p => { p.computeBoundingBox(); const c = p.boundingBox.getCenter(new THREE.Vector3()); slices[Math.floor(((Math.atan2(c.z, c.x) + Math.PI) / (Math.PI * 2)) * 8) % 8].push(p); });
+  slices.forEach(list => { if (!list.length) return; const m = new THREE.Mesh(merge(list), MAT); m.geometry.computeBoundingSphere(); m.userData.sphere = m.geometry.boundingSphere.clone(); m.userData.sphere.center.y += LAND_Y; m.frustumCulled = false; sceneryParts.push(m); grp.add(m); });
+  rock.dispose(); boat.dispose();
+  grp.position.y = LAND_Y; return grp;
+}
+scene.add(makeScenery());
+
+/* ---------------- rolling balls: the player and the rival Caches share one model ---------------- */
+const UPV = new THREE.Vector3(0, 1, 0), BALLGEO = new THREE.IcosahedronGeometry(1, 2);
+const RIVALS = [['Cache Xanh', '#32beff', '#1f97cf'], ['Cache Vàng', '#ffb52e', '#e0921a'], ['Cache Tím', '#8f7cf5', '#6a58d6'], ['Cache Lá', '#2fb874', '#1f8f57']];
+// each rival keeps to a size band relative to you, all game long: two are usually prey, one is about your size,
+// one is the bully. They still grow by eating, but no faster than their band, and when food runs out they are
+// topped up slowly towards it, so late in the game there is always something to hunt and something to dodge
+const RIVAL_BAND = [.6, .75, 1.55, 1.85];   // two to hunt; Cache Tím bites, Cache Lá is big enough to swallow you
+// Tím and Lá stay above you early, but their ceiling sinks as you grow: from ~24 m a good player can eat every cache
+const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat it
+const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
+// what happens when a rival and you touch, by how big it is next to you
+const BITE_Q = 1.25, SWALLOW_Q = 1.6, GRACE = 10;   // no swallowing in the first 10 seconds
+const relOf = rv => { const q = rv.r / B.r; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
+function makeBall(color, dark) {
+  const ballG = new THREE.Group(), rollG = new THREE.Group(); ballG.add(rollG); world.add(ballG);
+  // a faceted sphere with a few white "data dots" so the rolling reads even before anything sticks
+  const dots = [[0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map(([x, y, z]) => Sp(.2, .2, .2, x * .9, y * .9, z * .9, '#ffffff', true));
+  const mat = stdMat({vertexColors: true, emissive: new THREE.Color('#000000')});
+  const core = new THREE.Mesh(merge([part(BALLGEO, color, [0, 0, 0], [0, 0, 0], [1, 1, 1]), ...dots]), mat); core.castShadow = !LITE; rollG.add(core);
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({color: lin('#2b2438'), transparent: true, opacity: .2, depthWrite: false}));
+  blob.rotation.x = -Math.PI / 2; blob.visible = LITE; world.add(blob); // only without real shadows
+  return {ballG, rollG, core, mat, blob, color, dark, x: 0, z: 0, vx: 0, vz: 0, r: R0, rT: R0, items: [], tweens: [], eaten: 0, cats: {}, biggest: null, tier: 0, inv: 0, dash: 0, alive: true};
+}
+function removeBall(e) { if (e.tag) e.tag.remove(); world.remove(e.ballG); world.remove(e.blob); e.mat.dispose(); e.core.geometry.dispose(); }
+let B = null, rivals = [];
+function resetBalls() {
+  if (B) removeBall(B); rivals.forEach(removeBall); rivals = [];
+  B = makeBall(P.pink, P.momo); B.isPlayer = true;
+  B.x = city.start[0]; B.z = city.start[1]; B.lastDrop = 0; B.bumpTip = false; B.combo = 0; B.comboT = 0; B.fever = 0; B.dashCd = 0;
+  // four rivals start in other parts of town, some smaller and some bigger than you
+  const sizes = [.22, .26, .42, .58], taken = [city.start];   // two you can soon eat, one biter, one that could swallow you
+  RIVALS.forEach((rv, k) => {
+    // Cache Tím starts a short way from you and comes looking after a few seconds, so there is a chase early on
+    const [x, z] = k === 2 ? roadNear(city.start, 9, 15) : roadSpot(taken, k ? 22 : 14); taken.push([x, z]);
+    const e = spawnRival(k, x, z, sizes[k]); if (k === 2) e.tired = 4;   // Tím comes out to play early
+  });
+  G.camD = camDist(); G.moved = 0; G.respawn = [];
+}
+function spawnRival(k, x, z, r) {
+  const [name, col, dark] = RIVALS[k], e = makeBall(col, dark);
+  e.name = name; e.k = k; e.x = x; e.z = z; e.r = e.rT = e.r0 = r; e.think = 0; e.goal = null; e.tired = 0; e.stuck = 0;
+  e.pers = ['chill', 'chill', 'tease', 'glutton'][k]; e.hunter = e.pers === 'tease'; e.bitesLeft = bitesFor(e); e.chaseT = 0; e.seekT = 0;
+  // a little load already stuck on, sized to the ball, so it looks like it has been busy
+  const load = KIND_LIST.filter(kd => kd.s <= r * .55 && kd.s >= r * .12 && !['primary', 'momo'].includes(kd.id));
+  for (let n = 0; n < 9 && load.length; n++) { const kd = pick(load), m = new THREE.Mesh(kd.geo, MAT); _d.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(r * .8); m.position.copy(_d); m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); e.rollG.add(m); e.items.push({m, s: kd.s, label: kd.label, cat: kd.cat, h: kd.h}); }
+  e.tag = document.createElement('div'); e.tag.className = 'rtag'; e.tag.style.setProperty('--c', col); $('#tags').appendChild(e.tag);
+  rivals.push(e); return e;
+}
+const camDist = () => 4.2 + B.r * 7.4;
+// a street cell at least minD from every point given (as far as can be found)
+function roadNear([x0, z0], a, b) {
+  const roads = [...city.lay.road.keys()].filter(i => city.lay.road[i]).map(i => [cellX(i % NC), cellX(i / NC | 0)]).filter(([x, z]) => { const d = Math.hypot(x - x0, z - z0); return d >= a && d <= b; });
+  return roads.length ? pick(roads) : roadSpot([[x0, z0]], a);
+}
+function roadSpot(away, minD) {
+  const roads = [...city.lay.road.keys()].filter(i => city.lay.road[i]); let best = null, bd = -1;
+  for (let k = 0; k < 60; k++) { const i = pick(roads), x = cellX(i % NC), z = cellX(i / NC | 0), d = Math.min(...away.map(([a, b]) => Math.hypot(x - a, z - b))); if (d >= minD) return [x, z]; if (d > bd) { bd = d; best = [x, z]; } }
+  return best;
+}
+
+/* ---------------- game state ---------------- */
+const G = {mode: 'title', t: DUR, clock: 0, shake: 0, punch: 0, slow: 0, camYaw: Math.PI / 4, camD: 6, ended: 0, sound: store.get('sound', true), moved: 0, respawn: []};
+const input = {x: 0, y: 0, active: false, keys: new Set()};
+
+/* ---------------- sound: tiny synth, no files ---------------- */
+let AC = null, lastBlip = 0;
+function ac() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } } if (AC.state === 'suspended') AC.resume(); return AC; }
+function tone(f, dur = .09, type = 'sine', vol = .12, slide = 1.5, delay = 0) {
+  if (!G.sound) return; const a = ac(); if (!a) return; const t0 = a.currentTime + delay;
+  const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t0 + dur);
+  g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0008, t0 + dur); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + .03);
+}
+const sfx = {
+  eat(s, combo) { const now = performance.now(); if (now - lastBlip < 50) return; lastBlip = now; const f = (1000 / (1 + s * 2.2)) * Math.pow(1.03, Math.min(combo, 24)); tone(f, .08 + s * .05, 'triangle', .1 + Math.min(.08, s * .05), 1.9); },
+  bump() { tone(140, .16, 'sine', .22, .55); },
+  wall(k) { tone(95, .22, 'sine', .2 + k * .1, .5); tone(620, .12, 'triangle', .05, .7, .02); },
+  level() { [523, 659, 784, 1046].forEach((f, k) => tone(f, .14, 'triangle', .12, 1.02, k * .07)); },
+  fever() { [392, 523, 659, 784, 1046, 1318].forEach((f, k) => tone(f, .12, 'square', .05, 1.02, k * .05)); },
+  dash() { tone(300, .22, 'sawtooth', .06, 3.2); },
+  chomp() { tone(220, .3, 'square', .08, .4); [880, 1175].forEach((f, k) => tone(f, .15, 'triangle', .1, 1.02, .12 + k * .08)); },
+  ouch() { tone(420, .25, 'sawtooth', .07, .35); },
+  tick(loud) { tone(loud ? 1250 : 990, .04, 'square', loud ? .035 : .02, 1); },
+  end() { [784, 659, 523, 784].forEach((f, k) => tone(f, .2, 'triangle', .12, 1, k * .11)); }
+};
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+/* ---------------- input ----------------
+   Touch has two schemes (switch in the pause menu):
+   'tap' (default): tap a spot and the ball rolls there by itself; tap on or near something edible and it locks on,
+          then keeps going to the next edible thing along the way, a short chain, until you tap again
+   'stick': a fixed virtual stick where the finger lands; a short push (about 14 px) already means full speed
+   Both get aim assist and snappier turning. Double-tap (or the ⚡ button) dashes. Keyboard: WASD / arrows + Space */
+const joy = $('#joy'), joyK = $('#joyK'), tapDot = $('#tapDot'); let jid = null, jx0 = 0, jy0 = 0, lastTap = 0, lastTapX = 0, lastTapY = 0;
+let CTL = store.get('ctl', 'tap'); if (CTL !== 'stick') CTL = 'tap'; G.touch = false;
+const finger = {x: 0, y: 0};
+canvas.addEventListener('pointerdown', e => {
+  if (G.mode !== 'play' && G.mode !== 'count') return;
+  const now = performance.now();
+  const dbl = now - lastTap < 300 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 60 && G.mode === 'play';
+  lastTap = now; lastTapX = e.clientX; lastTapY = e.clientY;
+  G.touch = e.pointerType !== 'mouse' || !DESK; input.keys.clear();
+  jid = e.pointerId; jx0 = finger.x = e.clientX; jy0 = finger.y = e.clientY; input.active = true; input.x = input.y = 0;
+  if (CTL === 'stick') { joy.style.left = jx0 + 'px'; joy.style.top = jy0 + 'px'; joyK.style.transform = ''; joy.hidden = false; }
+  try { canvas.setPointerCapture(jid); } catch (err) {}
+  if (CTL === 'tap' && G.mode === 'play' || CTL === 'tap' && G.mode === 'count') tapTarget(e.clientX, e.clientY);
+  if (dbl) dash();   // after the target is set, so a double tap dashes towards it
+  ac();
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerId !== jid) return;
+  finger.x = e.clientX; finger.y = e.clientY;
+  if (CTL === 'stick') {
+    let dx = e.clientX - jx0, dy = e.clientY - jy0; const d = Math.hypot(dx, dy), R = 60, full = 14;
+    const kx = d > R ? dx * R / d : dx, ky = d > R ? dy * R / d : dy;   // the base stays put; the knob stops at the rim
+    input.x = d < 5 ? 0 : dx / d * Math.min(1, d / full); input.y = d < 5 ? 0 : dy / d * Math.min(1, d / full);
+    joyK.style.transform = `translate(${kx}px,${ky}px)`;
+  } else if (Math.hypot(e.clientX - jx0, e.clientY - jy0) > 14) { tapTarget(e.clientX, e.clientY, true); jx0 = e.clientX; jy0 = e.clientY; } // dragging just moves the target
+});
+const endDrag = e => { if (e.pointerId !== jid) return; jid = null; input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+// 'tap' scheme
+const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _gp = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
+// how many things the ball goes on to by itself after a tap: hardly any normally (you steer), loads in the frenzy
+const CHAIN = 2, CHAIN_FEVER = 30, chainLen = () => B.fever > 0 ? CHAIN_FEVER : CHAIN;
+const seek = {on: false, x: 0, z: 0, o: null, left: 0, slow: 0, ended: 0};
+const sizeOf = o => o.s ?? o.r, edible = o => o.alive && sizeOf(o) <= B.r * EAT;
+function groundAt(px, py) { _ndc.set(px / innerWidth * 2 - 1, -(py / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera); _gp.constant = 0; return _ray.ray.intersectPlane(_gp, _hit) ? [_hit.x, _hit.z] : null; }
+function tapTarget(px, py, drag) {
+  const g = groundAt(px, py); if (!g) return;
+  let best = null, bd = B.r * 1.2 + 1;   // a tap close to something edible locks on to it (people, cars and rivals too)
+  const near = o => { if (!edible(o) || o.skip > G.clock) return; const d = Math.hypot(o.x - g[0], o.z - g[1]) - sizeOf(o); if (d < bd) { bd = d; best = o; } };
+  forNear(g[0], g[1], bd + 2, near); city.movers.forEach(near); rivals.forEach(near);
+  Object.assign(seek, {on: true, x: g[0], z: g[1], o: best, left: chainLen(), slow: 0});
+  if (!drag) { mark.scale.setScalar(.01); markT = 0; }
+}
+// the next bite: something edible nearby, ahead of where you are going, not next to a bigger rival
+function nextBite() {
+  const sp = Math.hypot(B.vx, B.vz), hx = sp > .3 ? B.vx / sp : 0, hz = sp > .3 ? B.vz / sp : 0, R = (B.r * 4 + 4) * (B.fever > 0 ? 1.6 : 1);
+  let best = null, bs = 1e9;
+  const look = o => {
+    if (!edible(o) || o.skip > G.clock || sizeOf(o) < B.r * .05) return; const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz); if (d > R) return;
+    if (rivals.some(rv => B.r <= rv.r * EAT && Math.hypot(rv.x - o.x, rv.z - o.z) < rv.r + B.r + 2)) return;
+    const sc = d - (d > .01 ? (dx * hx + dz * hz) / d : 0) * R * .35 - sizeOf(o) * 2; if (sc < bs) { bs = sc; best = o; }
+  };
+  forNear(B.x, B.z, R, look); city.movers.forEach(look);
+  return best;
+}
+function seekDir(dt) {
+  if (CTL !== 'tap' || !seek.on) return null;
+  const chain = () => { const n = seek.left-- > 0 ? nextBite() : null; seek.o = n; seek.slow = 0; if (!n) { seek.on = false; seek.ended = G.clock; } return n; };
+  if (seek.o && !seek.o.alive) chain();
+  if (seek.on && !seek.o && Math.hypot(seek.x - B.x, seek.z - B.z) < B.r * .5 + .25) chain();   // reached the spot: look for food around
+  if (!seek.on) return [0, 0];
+  // stuck against something too big for a moment? skip that target
+  if (Math.hypot(B.vx, B.vz) < .5) { seek.slow += dt; if (seek.slow > .7) { if (seek.o) seek.o.skip = G.clock + 3; else seek.x = seek.z = NaN; chain(); if (!seek.on) return [0, 0]; } } else seek.slow = 0;
+  const tx = seek.o ? seek.o.x : seek.x, tz = seek.o ? seek.o.z : seek.z, dx = tx - B.x, dz = tz - B.z, d = Math.hypot(dx, dz) || 1;
+  return [dx / d, dz / d];
+}
+const seekVec = () => { if (CTL !== 'tap' || !seek.on) return null; const tx = seek.o ? seek.o.x : seek.x, tz = seek.o ? seek.o.z : seek.z, dx = tx - B.x, dz = tz - B.z, d = Math.hypot(dx, dz); return d > .01 ? [dx / d, dz / d] : null; };
+// the target marker: a pink ring on the ground round the target
+const mark = new THREE.Mesh(new THREE.RingGeometry(.78, 1, 36), new THREE.MeshBasicMaterial({color: lin('#f95396'), transparent: true, opacity: .9, depthWrite: false}));
+mark.rotation.x = -Math.PI / 2; mark.renderOrder = 2; world.add(mark); let markT = 0;
+function updateMark(dt) {
+  mark.visible = CTL === 'tap' && seek.on && G.mode === 'play'; if (!mark.visible) return;
+  markT += dt; const o = seek.o, r = o ? sizeOf(o) * 1.15 + .25 : .35 + B.r * .25, k = Math.min(1, markT / .15);
+  mark.position.set(o ? o.x : seek.x, .14, o ? o.z : seek.z); mark.scale.setScalar(r * (k < 1 ? .4 + .6 * k : 1 + Math.sin(markT * 9) * .06));
+  mark.material.color.copy(o ? lin('#f95396') : lin('#ffffff'));
+}
+// aim assist (touch only): bend the heading a little towards the best edible thing just ahead
+function assist(wx, wz) {
+  if (!G.touch || CTL !== 'stick' || (!wx && !wz)) return [wx, wz];
+  const R = B.r * 3 + 2.2; let best = null, bs = 0;
+  forNear(B.x, B.z, R, o => {
+    if (!o.alive || o.s > B.r * EAT || o.s < B.r * .06) return; const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz); if (d < .01 || d > R) return;
+    const c = (dx * wx + dz * wz) / d; if (c < .82) return;            // within about 35° of where you are heading
+    const sc = c * (o.s + .05) / (d + .5); if (sc > bs) { bs = sc; best = [dx / d, dz / d]; }
+  });
+  if (!best) return [wx, wz];
+  const x = wx * .7 + best[0] * .3, z = wz * .7 + best[1] * .3, m = Math.hypot(x, z) || 1; return [x / m, z / m];
+}
+const comboWin = () => G.touch ? 1.35 : 1.05;
+addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) { input.keys.add(k); e.preventDefault(); } if (k === ' ' && G.mode === 'play') { dash(); e.preventDefault(); } });
+addEventListener('keyup', e => input.keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => input.keys.clear());   // no stuck keys after switching windows
+// keyboard shortcuts for testing on a computer: Enter starts or replays, P or Esc pauses and resumes
+addEventListener('keydown', e => {
+  if (e.repeat) return; const k = e.key.toLowerCase();
+  if (k === 'enter' && !veil.hidden) { const b = $('#start') || $('#again') || $('#resume'); if (b) { e.preventDefault(); b.click(); } }
+  else if (k === 'p' || k === 'escape') { if (G.mode === 'play') pause(); else if (G.mode === 'pause' && $('#resume')) $('#resume').click(); }
+});
+const DESK = matchMedia('(hover: hover) and (pointer: fine)').matches;
+const setHint = () => { $('#hint span').textContent = DESK ? 'WASD / mũi tên để lăn · Space để lướt' : CTL === 'tap' ? 'Chạm vào chỗ muốn đến' : 'Kéo nhẹ để lăn'; };
+setHint();
+$('#dashBtn').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (G.mode === 'play') dash(); });
+function readInput() {
+  let x = input.x, y = input.y; const K = input.keys;
+  if (K.size) { x = (K.has('arrowright') || K.has('d') ? 1 : 0) - (K.has('arrowleft') || K.has('a') ? 1 : 0); y = (K.has('arrowdown') || K.has('s') ? 1 : 0) - (K.has('arrowup') || K.has('w') ? 1 : 0); }
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  return [x, y];
+}
+const screenToWorld = (ix, iy) => { const fx = -Math.sin(G.camYaw), fz = -Math.cos(G.camYaw), rx = Math.cos(G.camYaw), rz = -Math.sin(G.camYaw); return [rx * ix + fx * -iy, rz * ix + fz * -iy]; };
+function dash() {
+  if (B.dashCd > 0) return;
+  let [ix, iy] = readInput(), [wx, wz] = seekVec() || screenToWorld(ix, iy);
+  if (!wx && !wz) { const sp = Math.hypot(B.vx, B.vz); if (sp < .2) return; wx = B.vx / sp; wz = B.vz / sp; }
+  const m = Math.hypot(wx, wz); wx /= m; wz /= m;
+  const kick = 7 + B.r * 5; B.vx = wx * kick; B.vz = wz * kick; B.dash = .38; B.dashCd = B.fever > 0 ? 1 : 2.4;
+  sfx.dash(); buzz(15); G.punch = .12;
+  const [x, y] = screenOf(B.x, B.r, B.z); for (let k = 0; k < 6; k++) sparkle(x - wx * 30, y + wz * 20, true, 40, 10);
+}
+
+/* ---------------- swallowing ---------------- */
+const _w = new THREE.Vector3(), _d = new THREE.Vector3(), _iq = new THREE.Quaternion(), _wq = new THREE.Quaternion();
+function stick(e, m, s, label, cat, fromWorld, worldQuat, h, big) {
+  // the object goes to the spot on the ball's surface facing it, sticking out, keeping its own orientation
+  _d.set(fromWorld.x - e.x, Math.max(-.6, (fromWorld.y + h * .4) - e.r) / Math.max(1, e.r), fromWorld.z - e.z);
+  if (_d.lengthSq() < 1e-4) _d.set(Math.random() - .5, .3, Math.random() - .5); _d.normalize();
+  _w.set(e.x, e.r, e.z).addScaledVector(_d, e.r * .74 + s * .3); _w.y -= h * .3;
+  e.rollG.updateMatrixWorld(true); e.rollG.getWorldQuaternion(_iq).invert();
+  const to = e.rollG.worldToLocal(_w.clone()), from = e.rollG.worldToLocal(fromWorld.clone());
+  m.quaternion.copy(_iq).multiply(worldQuat); m.position.copy(from); e.rollG.add(m);
+  e.tweens.push({m, from, to, t: 0, sc: m.scale.x, big});
+  e.items.push({m, s, label, cat, h});
+  const cap = e.isPlayer ? CAP : 12;
+  if (e.items.length > cap || e.items[0].s < e.r * .08) {
+    e.items.sort((a, b) => a.s - b.s);
+    while (e.items.length > cap || (e.items.length && e.items[0].s < e.r * .08)) { const it = e.items.shift(); e.rollG.remove(it.m); }
+  }
+}
+// what things say when they get rolled up: people and pets are along for the ride, and love it
+const SCREAM = {'bạn đi ké': ['Cho đi ké với!', 'Wheee!', 'Lăn thôi!', 'Vui ghê!', 'Yeee!', 'Chờ tớ với!', 'Tuyệt cú mèo!', 'Đi đâu đấy?'], 'thú cưng': ['Meo~', 'Gâu gâu!', 'Meo meo~', 'Gâu!'], 'ô tô': ['Bíp bíp!', 'Ê ê!'], 'xe buýt': ['Bíp bíp!'], 'xe cộ': ['Bíp!', 'Kít!']};
+// growth slows down as you get big: quick and lively early on, still a race at the end
+const growK = e => GROW * Math.min(1, Math.pow(Math.max(1, e.rT), -.6));
+function grow(e, s, label, cat) {
+  e.eaten++; e.cats[cat] = (e.cats[cat] || 0) + 1;
+  if (!e.biggest || s > e.biggest.s) e.biggest = {s, label};
+  e.rT = Math.sqrt(e.rT * e.rT + growK(e) * s * s);   // everyone grows by the same rule
+  if (!e.isPlayer) { e.rT = Math.min(e.rT, Math.max(e.r0 || .4, B.rT * bandOf(e.k) * 1.08)); if (e.pers === 'glutton') e.rT = Math.min(e.rT, LA_MAX); return; } // a rival never outgrows its band
+  // combo: keep eating within a second; 25 in a row starts the frenzy
+  B.combo = B.comboT > 0 ? B.combo + 1 : 1; B.comboT = comboWin(); B.maxCombo = Math.max(B.maxCombo || 0, B.combo); showCombo();
+  if (COMBO_WORDS[B.combo]) { callout(COMBO_WORDS[B.combo][0], COMBO_WORDS[B.combo][1]); sfx.level(); }
+  B.lastEat = G.clock; collect(label); sizePop(); B.pulse = Math.min(.12, .03 + s * .08);
+  if ((B.combo === FEVER_AT || (B.combo > FEVER_AT && B.combo % 50 === 0)) && B.fever <= 0) startFever();
+  sfx.eat(s, B.combo);
+  const scream = SCREAM[cat];
+  if (scream && Math.random() < .55) floatLabel(pick(scream), false, true);
+  else if (s >= .14) floatLabel(label, s >= .55);
+  if (s >= .55) { sparkleAt3D(.6 + s * .4); buzz(12); G.punch = Math.min(.3, .08 + s * .08); }
+  if (s >= 2.2) bigMoment('NUỐT TRỌN ' + label.toUpperCase() + '!', s >= 3 ? 'HUYỀN THOẠI!' : 'KHỔNG LỒ!');
+  let tier = B.tier; while (tier + 1 < TIERS.length && B.rT >= TIERS[tier + 1][0]) tier++;
+  if (tier > B.tier) { B.tier = tier; levelUp(); }
+}
+function eatObj(e, o) {
+  o.alive = false; hideInst(o);
+  const k = o.k, m = new THREE.Mesh(k.geo, MAT); m.castShadow = !LITE && e.isPlayer; m.scale.setScalar(o.sc);
+  stick(e, m, o.s, k.label, k.cat, new THREE.Vector3(o.x, o.y || 0, o.z), _wq.setFromAxisAngle(UPV, o.ry).clone(), k.h * o.sc, o.s >= .5);
+  grow(e, o.s, k.label, k.cat);
+}
+function eatDebris(e, d) {
+  d.m.updateMatrixWorld(); const p = new THREE.Vector3(), q = new THREE.Quaternion(); d.m.getWorldPosition(p); d.m.getWorldQuaternion(q);
+  world.remove(d.m); d.dead = true;
+  stick(e, d.m, d.s, d.label, d.cat, p, q, d.h, false); e.rT = Math.sqrt(e.rT * e.rT + GROW * d.s * d.s * .5);
+  if (e.isPlayer) { B.combo = B.comboT > 0 ? B.combo + 1 : 1; B.comboT = comboWin(); showCombo(); sfx.eat(d.s, B.combo); }
+}
+// past 10 m, crashes hurt: a share of your size is lost (shown as a red "- x m"), on top of the things that fly off
+const BIG_M = 10;
+function shrink(frac, why) {
+  const m0 = B.rT * M_PER_R; if (m0 < BIG_M) return 0;
+  const k = Math.min(1, (m0 - BIG_M) / 20), f = frac[0] + (frac[1] - frac[0]) * k;
+  B.rT = Math.max(BIG_M / M_PER_R * .9, B.rT * (1 - f)); const lost = m0 - B.rT * M_PER_R;
+  if (lost > .05) { floatLabel('- ' + lost.toLocaleString('vi-VN', {maximumFractionDigits: 1}) + ' m', true, false, 'loss'); G.shake = Math.max(G.shake, .25 + k * .15); G.punch = .2; }
+  return lost;
+}
+function knockOff(e, n, toward) {
+  // a hard bump shakes a few of the most recent pieces loose; they fly off and can be picked up again
+  const loose = e.items.filter(it => it.s < e.r * .6).slice(-n);
+  loose.forEach(it => {
+    e.items.splice(e.items.indexOf(it), 1);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(); it.m.getWorldPosition(p); it.m.getWorldQuaternion(q);
+    e.rollG.remove(it.m); it.m.position.copy(p); it.m.quaternion.copy(q); world.add(it.m);
+    const a = Math.atan2(p.z - e.z, p.x - e.x) + rnd(-.6, .6), sp = 2 + e.r;
+    city.debris.push({m: it.m, s: it.s, label: it.label, cat: it.cat, h: it.h, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 3 + e.r, spin: rnd(-6, 6), landed: false, age: 0});
+    e.rT = Math.sqrt(Math.max(R0 * R0, e.rT * e.rT - GROW * it.s * it.s * .5));
+  });
+}
+function eatRival(rv) {
+  // the whole rival ball sticks to you, load and all
+  rv.alive = false; rv.tag.remove();
+  const p = new THREE.Vector3(rv.x, rv.r * .2, rv.z), q = new THREE.Quaternion(); rv.rollG.getWorldQuaternion(q);
+  world.remove(rv.ballG); world.remove(rv.blob);
+  const holder = new THREE.Group(); holder.add(rv.rollG); rv.rollG.position.set(0, rv.r * .8, 0); rv.rollG.quaternion.copy(q);
+  stick(B, holder, rv.r, rv.name, 'Cache đối thủ', p, new THREE.Quaternion(), rv.r * 2, 'rival');
+  B.rT = Math.sqrt(B.rT * B.rT + growK(B) * rv.r * rv.r * 1.6);
+  grow(B, rv.r * .2, rv.name, 'Cache đối thủ'); B.eaten += rv.eaten;
+  rivals = rivals.filter(x => x !== rv);
+  G.respawn.push({k: rv.k, t: 7}); G.rivalsEaten = (G.rivalsEaten || 0) + 1;
+  knockout(rv);
+}
+/* eating a rival gets its own moment: a comic K.O. burst in its colour, a flash, a shockwave and a long slow-mo */
+const fx = [];
+function shockwave(x, z, color, r) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 40), new THREE.MeshBasicMaterial({color: lin(color), transparent: true, depthWrite: false}));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, .12, z); world.add(m); fx.push({m, t: 0, r});
+}
+/* the edge of the city: rolling into it lights up a see-through pink wall with a ripple where you hit, a thud and a shake */
+const WALL_GEO = new THREE.PlaneGeometry(1, 1), RIP_GEO = new THREE.RingGeometry(.86, 1, 40);
+const wallFx = []; let wallT = 0, wallTip = false;
+function hitWall(axis, sg, vn) {
+  const now = performance.now(); if (now - wallT < 250) return; wallT = now;
+  const r = B.r, w = 4 + r * 6, h = 1.4 + r * 2.6, g = new THREE.Group(), strong = Math.min(1, vn / (3 + r));
+  const mat = c => new THREE.MeshBasicMaterial({color: lin(c), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide});
+  const panel = new THREE.Mesh(WALL_GEO, mat('#f95396')); panel.scale.set(w, h, 1); panel.position.y = h / 2; g.add(panel);
+  const lines = [];
+  for (let k = 1; k <= 3; k++) { const l = new THREE.Mesh(WALL_GEO, mat('#ffffff')); l.scale.set(w, .05 + r * .02, 1); l.position.set(0, h * k / 4, .01); g.add(l); lines.push(l); }
+  for (let k = -2; k <= 2; k++) { const l = new THREE.Mesh(WALL_GEO, mat('#ffffff')); l.scale.set(.05 + r * .02, h, 1); l.position.set(k * w / 5, h / 2, .01); g.add(l); lines.push(l); }
+  const rip = new THREE.Mesh(RIP_GEO, mat('#ffffff')); rip.position.set(0, r, .02); g.add(rip);
+  if (axis === 0) { g.position.set(sg * EDGE, 0, B.z); g.rotation.y = Math.PI / 2; } else g.position.set(B.x, 0, sg * EDGE);
+  world.add(g); wallFx.push({g, panel, lines, rip, t: 0, r, strong});
+  sfx.wall(strong); buzz(Math.round(10 + strong * 20)); G.shake = Math.max(G.shake, .08 + strong * .14);
+  const [x, y] = screenOf(axis === 0 ? sg * EDGE : B.x, r, axis === 0 ? B.z : sg * EDGE); for (let k = 0; k < 3 + strong * 5; k++) sparkle(x, y, true, 30 + r * 10, 20);
+  if (!wallTip) { wallTip = true; toast('HẾT ĐƯỜNG', 'Đây là rìa thành phố. Quay vào trong nhé!'); }
+}
+function updateWalls(dt) {
+  for (let i = wallFx.length - 1; i >= 0; i--) {
+    const f = wallFx[i]; f.t += dt / .55; const t = Math.min(1, f.t), a = t < .15 ? t / .15 : 1 - (t - .15) / .85;
+    f.panel.material.opacity = .32 * a * (.6 + f.strong * .4); f.lines.forEach(l => { l.material.opacity = .75 * a; });
+    const rs = (.4 + t * 2.2) * (f.r + .6); f.rip.scale.set(rs, rs, 1); f.rip.material.opacity = .9 * (1 - t);
+    if (t >= 1) { world.remove(f.g); f.g.children.forEach(m => m.material.dispose()); wallFx.splice(i, 1); }
+  }
+}
+function updateFx(dt) {
+  updateWalls(dt);
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i]; f.t += dt / .7; const k = 1 - Math.pow(1 - Math.min(1, f.t), 3);
+    f.m.scale.setScalar(f.r * (1 + k * 5)); f.m.material.opacity = 1 - f.t;
+    if (f.t >= 1) { world.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); }
+  }
+}
+let koT = 0;
+function knockout(rv) {
+  sfx.chomp(); buzz([40, 30, 40, 30, 80]);
+  G.slow = 1.2; G.punch = .5; G.shake = .25;
+  shockwave(B.x, B.z, rv.color, B.r); setTimeout(() => shockwave(B.x, B.z, '#ffffff', B.r * .8), 120);
+  floatLabel(pick(['Ơ kìa!', 'Ván sau nhé!', 'Hẹn gặp lại!', 'Thua rồi~']), false, true);
+  const ko = $('#ko'); clearTimeout(koT);
+  ko.style.setProperty('--c', rv.color); ko.style.setProperty('--d', rv.dark);
+  $('#koName').textContent = rv.name;
+  $('#koSub').textContent = rv.eaten ? `+ ${rv.eaten} món nó đã ăn` : 'Một miếng ngon!';
+  $('#koNum').textContent = G.rivalsEaten > 1 ? `Đối thủ thứ ${G.rivalsEaten}` : 'Đối thủ đầu tiên';
+  ko.hidden = true; void ko.offsetWidth; ko.hidden = false;
+  koT = setTimeout(() => { ko.hidden = true; }, 1350);
+  const [x, y] = screenOf(B.x, B.r, B.z);
+  if (!CALM) for (let k = 0; k < 22; k++) sparkle(x, y, true, 160, 120);
+}
+const TIM_EARLY = 30;   // the first 30 s: Tím knows roughly where you are and comes at full speed
+const bitesFor = e => e.pers === 'tease' ? 1 + Math.floor(Math.random() * 3) : 1 + (Math.random() < .5);   // Tím: 1-3 bites before it gets bored; Lá: 1-2
+function bitten(rv, kind) {
+  const mNow = B.rT * M_PER_R; if (kind === 'bite' && mNow < 5) kind = 'light';
+  // a same-size rival nips you: things fly off (you can pick them up again). A bigger one bites: you shrink as well
+  if (B.inv > 0 || B.fever > 0 || B.dash > 0) return; B.inv = kind === 'light' ? 1 : 1.5;
+  rv.bitesLeft--; rv.tired = 3;
+  if (rv.bitesLeft <= 0) { rv.tired = rv.pers === 'tease' ? rnd(14, 20) : 25; rv.bitesLeft = bitesFor(rv); rv.seekT = 0; if (rv.threat) rv.threatDone = true; // had its fun: off to eat for a while
+    setTimeout(() => { if (rv.alive && G.mode === 'play') shoutAt(rv.x, rv.r * 2.2, rv.z, rv.pers === 'tease' ? pick(['Chán rồi, đi chơi đây!', 'Bye bye~', 'Mai chơi tiếp nha!']) : pick(['Thôi đi ăn tiếp', 'Đói quá!', 'Măm măm tiếp~'])); }, 900); }
+  if (kind === 'light') {
+    const n = Math.min(Math.round(6 + B.r * 2), B.items.length); knockOff(B, n);
+    sfx.bump(); buzz([20, 20]); G.shake = .2;
+    shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Nhả ra!', 'Của tao!', 'Hí hí!'])); rv.near = false;
+    if (rv.pers === 'tease' && mNow >= 5) {   // the teaser's nip stings a little: you lose a bit of size too
+      const m0 = B.rT * M_PER_R; B.rT = Math.max(R0, B.rT * (1 - rnd(.04, .06))); const lost = m0 - B.rT * M_PER_R;
+      floatLabel('- ' + lost.toLocaleString('vi-VN', {maximumFractionDigits: 1}) + ' m', true, false, 'loss'); rv.rT += lost / M_PER_R * .3;
+      return;
+    }
+    return;
+  }
+  const n = Math.min(B.r * M_PER_R >= BIG_M ? 14 : 8, B.items.length); knockOff(B, n);
+  const m0 = B.rT * M_PER_R; B.rT = Math.max(R0, B.rT * (1 - (m0 < BIG_M ? rnd(.08, .12) : rnd(.15, .2)))); const lost = m0 - B.rT * M_PER_R;
+  floatLabel('- ' + lost.toLocaleString('vi-VN', {maximumFractionDigits: 1}) + ' m', true, false, 'loss');
+  rv.rT = Math.sqrt(rv.rT * rv.rT + GROW * .3 * n * .1) + lost / M_PER_R * .5;   // it gets fatter on what it took
+  sfx.ouch(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2;
+  shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!', 'Chậm quá!'])); rv.near = false;
+}
+// a rival 1.6x your size or more swallows you whole: the game ends there, rank D
+function swallowed(rv) {
+  if (G.mode !== 'play') return; G.dead = rv;
+  B.ballG.visible = false; B.blob.visible = false; rv.rT = Math.sqrt(rv.rT * rv.rT + B.rT * B.rT * .5);
+  sfx.chomp(); buzz([80, 40, 120]); G.slow = 1.2; G.punch = .5; G.shake = .4;
+  callout('BỊ NUỐT!', '', true); shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Ngon quá!', 'Măm măm!', 'Cảm ơn nha!']));
+  const [x, y] = screenOf(B.x, B.r, B.z); if (!CALM) for (let k = 0; k < 18; k++) sparkle(x, y, true, 120, 90);
+  endGame();
+}
+
+/* ---------------- juice: callouts, collection, little pops ---------------- */
+const callEl = $('#callout'); let callT = 0, callAt = 0;
+// a big word that pops in the upper middle of the screen for well under a second
+function callout(text, tone = '', force = false) {
+  const now = performance.now(); if (!force && now - callAt < 650) return; callAt = now;
+  clearTimeout(callT); callEl.className = 'callout ' + tone; callEl.textContent = text; callEl.hidden = true; void callEl.offsetWidth; callEl.hidden = false;
+  callT = setTimeout(() => { callEl.hidden = true; }, 800);
+}
+const COMBO_WORDS = {10: ['Tuyệt!', ''], 50: ['Đỉnh cao!', 'gold'], 100: ['Không thể cản!', 'gold'], 200: ['Huyền thoại!', 'gold'], 300: ['Vô đối!', 'gold']};
+// the collection: every kind of thing you have ever swallowed, kept on this device. New ones get a little badge
+const COLL_ALL = [...new Set(KIND_LIST.map(k => k.label))];
+const coll = new Set(store.get('coll', []).filter(l => COLL_ALL.includes(l))); let collNew = 0, collSaveT = 0, collShowAt = 0;
+function collect(label) {
+  if (coll.has(label)) return; coll.add(label); collNew++;
+  clearTimeout(collSaveT); collSaveT = setTimeout(() => store.set('coll', [...coll]), 400);
+  const now = performance.now(); if (now - collShowAt < 1100) return; collShowAt = now;
+  const el = $('#newBadge'); el.querySelector('b').textContent = label; el.querySelector('i').textContent = `${coll.size}/${COLL_ALL.length}`;
+  el.hidden = true; void el.offsetWidth; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 1300);
+  tone(1568, .07, 'triangle', .05, 1.2, .05);
+}
+let szPopAt = 0;
+function sizePop() { const now = performance.now(); if (now - szPopAt < 90) return; szPopAt = now; const el = $('#szTxt'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+// a speech bubble above something in the world
+function shoutAt(x, y, z, text) { const [sx, sy] = screenOf(x, y, z), el = document.createElement('div'); el.className = 'pin shout'; el.textContent = text; el.style.left = sx + 'px'; el.style.top = sy + 'px'; pinsEl.appendChild(el); setTimeout(() => el.remove(), 1150); }
+
+/* ---------------- combo and frenzy ---------------- */
+const FEVER_AT = 25, FEVER_T = 6;
+const comboEl = $('#combo');
+function showCombo() {
+  if (B.combo < 3) return; comboEl.hidden = false;
+  comboEl.querySelector('b').textContent = 'x' + B.combo;
+  // build-up to the frenzy: how far this streak is from the next one (25, then every 50)
+  const next = B.combo < FEVER_AT ? FEVER_AT : (Math.floor(B.combo / 50) + 1) * 50, prev = next === FEVER_AT ? 0 : next - 50, k = (B.combo - prev) / (next - prev);
+  comboEl.classList.toggle('fev', B.fever > 0); comboEl.classList.toggle('near', B.fever <= 0 && k >= .75);
+  $('#cmFill').style.width = (B.fever > 0 ? 100 : k * 100).toFixed(0) + '%';
+  $('#cmTxt').textContent = B.fever > 0 ? 'ĐANG CUỒNG!' : k >= .75 ? `Sắp cuồng! ${next - B.combo}` : `Cuồng ${B.combo - prev}/${next - prev}`;
+  comboEl.classList.remove('hit'); void comboEl.offsetWidth; comboEl.classList.add('hit');
+}
+function startFever() {
+  B.fever = FEVER_T;
+  if (CTL === 'tap' && seek.on) seek.left = Math.max(seek.left, CHAIN_FEVER);   // the frenzy takes the wheel sfx.fever(); buzz([20, 30, 20, 30, 40]); G.punch = .25;
+  document.body.classList.add('fever'); toast('CHẾ ĐỘ CUỒNG!', 'Nhanh hơn, và hút mọi thứ nhỏ xung quanh!', 'lvl');
+  sparkleAt3D(2.2);
+}
+function endFever() { B.fever = 0; seek.left = Math.min(seek.left, CHAIN); document.body.classList.remove('fever'); B.mat.emissive.setRGB(0, 0, 0); }
+function bigMoment(text, word = 'KHỔNG LỒ!') {
+  G.slow = .9; G.punch = .35; sparkleAt3D(3); toast('WOW', text, 'lvl'); buzz([40, 40, 60]); callout(word, 'gold', true);
+  if (word === 'HUYỀN THOẠI!' && !CALM) { const W = innerWidth; for (let k = 0; k < 40; k++) setTimeout(() => sparkle(rnd(0, W), rnd(80, innerHeight * .5), true, 120, 160), k * 12); }
+}
+
+/* ---------------- one ball's physics: steer, roll, eat, bounce ---------------- */
+function physics(e, wx, wz, dt, playing) {
+  const fever = e.isPlayer && e.fever > 0, dashing = e.dash > 0;
+  const maxV = (2.4 + e.r * 1.55) * (fever ? 1.35 : 1) * (e.isPlayer ? 1 : e.goal && e.goal.chase ? (e.pers === 'tease' ? (G.t > DUR - TIM_EARLY ? 1 : .94) : .97) : .88) * (dashing ? 2.3 : 1), acc = (7 + e.r * 3.5) * (fever ? 1.3 : 1);
+  e.vx += wx * acc * dt; e.vz += wz * acc * dt;
+  if (e.isPlayer && G.touch && (wx || wz) && !dashing) { // on touch, sideways drift dies quickly so turns are tight
+    const along = e.vx * wx + e.vz * wz, px = e.vx - wx * along, pz = e.vz - wz * along, k = Math.min(1, dt * 5);
+    e.vx -= px * k; e.vz -= pz * k; if (along < 0) { e.vx -= wx * along * k; e.vz -= wz * along * k; }
+    e.vx += wx * acc * dt * .35; e.vz += wz * acc * dt * .35;
+  }
+  const fr = Math.min(1, dt * (dashing ? .4 : (wx || wz) ? 1.1 : 2.4)); e.vx -= e.vx * fr; e.vz -= e.vz * fr;
+  const sp = Math.hypot(e.vx, e.vz); if (sp > maxV) { e.vx *= maxV / sp; e.vz *= maxV / sp; }
+  const ox = e.x, oz = e.z; e.x += e.vx * dt; e.z += e.vz * dt;
+  const lim = EDGE - e.r * .95; // the whole ball stays on the city
+  if (Math.abs(e.x) > lim) { const sg = Math.sign(e.x), vn = e.vx * sg; e.x = sg * lim; e.vx *= -.45; if (e.isPlayer && playing && vn > .6) hitWall(0, sg, vn); }
+  if (Math.abs(e.z) > lim) { const sg = Math.sign(e.z), vn = e.vz * sg; e.z = sg * lim; e.vz *= -.45; if (e.isPlayer && playing && vn > .6) hitWall(1, sg, vn); }
+  // frenzy magnet: small things nearby slide toward you
+  if (fever) {
+    const R = e.r * 2.6 + 1.6;
+    forNear(e.x, e.z, R, o => { if (!o.alive || o.s > e.r * EAT || o.mov) return; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d > R || d < .01) return; const pull = Math.min(d, (4 + e.r * 2) * dt); o.x += dx / d * pull; o.z += dz / d * pull; o.y = Math.sin(Math.min(1, (R - d) / R) * Math.PI) * .5; o.pulledAt = G.frame; floaters.add(o); setInst(o); });
+  }
+  const touch = o => {
+    if (!o.alive) return; const dx = o.x - e.x, dz = o.z - e.z, rr = e.r + o.s * .85, d2 = dx * dx + dz * dz;
+    if (d2 > rr * rr) return;
+    // rivals bounce off the landmarks unless they are running from you (then it is an accident)
+    if (o.s <= e.r * EAT && (e.isPlayer || !o.k.landmark || (e.goal && e.goal.flee))) { if (playing) eatObj(e, o); return; }
+    const d = Math.sqrt(d2) || .001, nx = dx / d, nz = dz / d, over = rr - d;
+    e.x -= nx * over; e.z -= nz * over;
+    const vn = e.vx * nx + e.vz * nz;
+    if (vn > 0) { e.vx -= 1.5 * vn * nx; e.vz -= 1.5 * vn * nz; if (playing && e.isPlayer) bump(vn, o, dashing); }
+  };
+  forNear(e.x, e.z, e.r + 3.4, touch);
+  for (let q = 0; q < city.movers.length; q++) touch(city.movers[q]);
+  if (playing) for (const d of city.debris) if (d.landed && !d.dead && Math.hypot(d.m.position.x - e.x, d.m.position.z - e.z) < e.r + d.s * .8 && d.s <= e.r * EAT) eatDebris(e, d);
+  // roll
+  const mx = e.x - ox, mz = e.z - oz, dist = Math.hypot(mx, mz);
+  if (dist > 1e-5) { _d.set(mz, 0, -mx).normalize(); _q.setFromAxisAngle(_d, dist / e.r); e.rollG.quaternion.premultiply(_q); }
+  e.r += (e.rT - e.r) * Math.min(1, dt * 5);
+  e.ballG.position.set(e.x, e.r, e.z); e.core.scale.setScalar(e.r * .76);
+  if (e.pulse > 0) { e.pulse = Math.max(0, e.pulse - dt * .6); e.ballG.scale.setScalar(1 + e.pulse); } // a quick gulp
+  e.blob.position.set(e.x, .1, e.z); e.blob.scale.setScalar(e.r * 1.05);
+  e.tweens = e.tweens.filter(tw => {
+    tw.t = Math.min(1, tw.t + dt / (tw.big === 'rival' ? .6 : tw.big ? .26 : .16)); const k = 1 - (1 - tw.t) * (1 - tw.t);
+    tw.m.position.lerpVectors(tw.from, tw.to, k);
+    if (tw.big === 'rival') tw.m.rotateY(dt * 16 * (1 - tw.t)); // the swallowed rival spins as it is pulled in
+    if (tw.big) { const sq = Math.sin(tw.t * Math.PI) * .35; tw.m.scale.set(tw.sc * (1 + sq * .6), tw.sc * (1 - sq), tw.sc * (1 + sq * .6)); } // squash on the way in
+    return tw.t < 1;
+  });
+  e.inv = Math.max(0, e.inv - dt); e.dash = Math.max(0, e.dash - dt);
+}
+function forNear(x, z, R, fn) {
+  const x0 = Math.floor((x - R) / CS), x1 = Math.floor((x + R) / CS), z0 = Math.floor((z - R) / CS), z1 = Math.floor((z + R) / CS);
+  for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) { const a = city.hash.get(hkey(ix, iz)); if (a) for (let q = 0; q < a.length; q++) fn(a[q]); }
+}
+function bump(vn, o, dashing) {
+  G.shake = Math.min(.3, .08 + vn * .04); sfx.bump(); buzz(20);
+  wobble(o, vn);
+  const big = B.rT * M_PER_R >= BIG_M;
+  if (!dashing && vn > 2.2 && B.lastDrop > (big ? .9 : .6) && B.items.length > 4) {
+    B.lastDrop = 0; knockOff(B, big ? (vn > 5 ? 10 : 6) : (vn > 4 ? 3 : 2));
+    if (big) { shrink([.045, .09]); sfx.ouch(); buzz([30, 20, 30]); if (!B.bigTip) { B.bigTip = true; toast('ĐAU QUÁ!', 'Cache to thì đâm mạnh rơi nhiều đồ hơn. Lướt (⚡) thì không bị rơi.'); } }
+  }
+  if (!B.bumpTip) { B.bumpTip = true; toast('TO QUÁ!', `${o.k.label} còn to hơn bạn. Nuốt đồ nhỏ trước để lớn lên nhé.`); }
+}
+const wobbles = [];
+function wobble(o, vn) { if (o.mov) return; const w = wobbles.find(x => x.o === o); if (w) { w.t = 0; return; } wobbles.push({o, t: 0, a: Math.min(.25, .05 + vn * .03), ry: o.ry}); }
+
+/* rivals: wander to food, chase you when they are bigger, run when you are */
+function rivalAI(e, dt) {
+  e.think -= dt; e.tired = Math.max(0, e.tired - dt);
+  // stuck against something big? pick somewhere else to go
+  if (Math.hypot(e.vx, e.vz) < .4) { e.stuck += dt; if (e.stuck > .8) { e.stuck = 0; e.think = 1.2; e.goal = {x: e.x + rnd(-8, 8), z: e.z + rnd(-8, 8)}; } } else e.stuck = 0;
+  const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
+  if (e.think <= 0) {
+    e.think = rnd(.35, .6);
+    const canBite = (e.pers === 'tease' ? e.r >= B.r * .9 : B.r <= e.r * EAT) && B.inv <= 0 && e.tired <= 0, scared = e.r <= B.r * EAT, q = B.r / e.r;
+    let chase = false;
+    if (canBite) {
+      if (e.pers === 'tease') chase = d < 24 + e.r * 4 || G.t > DUR - TIM_EARLY;                 // Tím sees you from far off
+      else if (e.pers === 'glutton') {                                                    // Lá eats; bites if you pass right by, now and then,
+        if (q >= .62 && !e.threatDone) { if (!e.threat) { e.threat = true; e.bitesLeft = 1 + (Math.random() < .5); } chase = d < 14 + e.r * 3; } // and goes for you once you start to look dangerous
+        else chase = d < e.r + B.r + 1.5 && Math.random() < .25;
+      }
+    }
+    if (chase) { e.chaseT += .5; if (e.chaseT > (e.pers === 'tease' ? 12 : 8)) { e.tired = 10; e.chaseT = 0; chase = false; } } else e.chaseT = 0;   // no endless chases
+    if (chase) { e.goal = {chase: true}; e.seekT = 0; }
+    else if (e.pers === 'tease' && canBite && !(scared && d < 6 + B.r * 3)) {           // out of sight: goes sniffing round where you are
+      e.seekT += .5; if (e.seekT > 30) { e.tired = 10; e.seekT = 0; }                    // can't find you for long: loses interest for a bit
+      if (!e.goal || !e.goal.seek || Math.hypot(e.goal.x - e.x, e.goal.z - e.z) < 3) { const sp = G.t > DUR - TIM_EARLY ? 4 : 10; e.goal = {seek: true, x: B.x + rnd(-sp, sp), z: B.z + rnd(-sp, sp)}; }   // early on it homes in better
+    }
+    else if (scared && d < 6 + B.r * 3) e.goal = {flee: true};
+    else if (e.pers === 'chill' && d < 3 + B.r * 2 + e.r) e.goal = {flee: true};           // the chill ones just keep out of your way
+    else {
+      let best = null, bs = -1; const R = 6 + e.r * 3;
+      forNear(e.x, e.z, R, o => { if (!o.alive || o.s > e.r * EAT || o.k.landmark) return; const dd = Math.hypot(o.x - e.x, o.z - e.z); const sc = (o.s * o.s + .002) / (dd + .5); if (sc > bs) { bs = sc; best = o; } });
+      e.goal = best ? {o: best} : {x: rnd(-H, H), z: rnd(-H, H)};
+    }
+  }
+  let wx = 0, wz = 0;
+  if (e.goal.chase) { const lead = Math.min(1.2, d / 6); wx = dx + B.vx * lead; wz = dz + B.vz * lead; } // aim where you are going
+  else if (e.goal.flee) { wx = -dx; wz = -dz; }
+  else if (e.goal.o) { if (!e.goal.o.alive) e.think = 0; wx = e.goal.o.x - e.x; wz = e.goal.o.z - e.z; }
+  else { wx = e.goal.x - e.x; wz = e.goal.z - e.z; if (Math.hypot(wx, wz) < 2) e.think = 0; }
+  // the landmarks (Primary, MoMo) are the player's prize: rivals never aim for them and steer round them when close,
+  // so they only get swallowed by a rival in a real accident (being chased into one, say)
+  { const nm = Math.hypot(wx, wz) || 1; wx /= nm; wz /= nm; }
+  for (const lm of city.landmarks) {
+    if (!lm.alive || lm.s > e.r * EAT) continue; const ax = e.x - lm.x, az = e.z - lm.z, d = Math.hypot(ax, az), near = e.r + lm.s + 2.5;
+    if (d < near) { const w = (1 - d / near) * (e.goal && e.goal.flee ? 1.2 : 3); wx += ax / d * w; wz += az / d * w; }
+  }
+  const m = Math.hypot(wx, wz) || 1; return [wx / m, wz / m];
+}
+function rivalMoods() {
+  for (const rv of rivals) {
+    const d = Math.hypot(rv.x - B.x, rv.z - B.z) - rv.r - B.r, danger = B.r <= rv.r * EAT, prey = rv.r <= B.r * EAT;
+    if (danger && d < .5 && B.inv <= 0) rv.near = true;
+    if (rv.near && (!danger || d > 2.5)) { rv.near = false; if (danger && G.clock - (G.phewAt || -9) > 8) { G.phewAt = G.clock; callout('Hú hồn!', 'small'); } }
+    if (prey && rv.wasPrey === false && d < 30 && G.clock - (rv.flipAt || -9) > 6) { rv.flipAt = G.clock; shoutAt(rv.x, rv.r * 2.2, rv.z, 'Ối, nó to quá!'); callout(rv.name + ' giờ ăn được!', 'small'); }
+    rv.wasPrey = prey;
+  }
+}
+function ballsMeet() {
+  rivalMoods();
+  for (let a = 0; a < rivals.length; a++) for (let b = a + 1; b < rivals.length; b++) {
+    const p = rivals[a], q = rivals[b], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || .01, over = p.r + q.r - d;
+    if (over > 0) { const nx = dx / d, nz = dz / d, wp = q.r / (p.r + q.r); p.x -= nx * over * wp; p.z -= nz * over * wp; q.x += nx * over * (1 - wp); q.z += nz * over * (1 - wp); }
+  }
+  for (const rv of rivals) {
+    if (!rv.alive) continue;
+    const dx = rv.x - B.x, dz = rv.z - B.z, d = Math.hypot(dx, dz), rr = B.r + rv.r;
+    if (d > rr * .92) continue;
+    const rel = relOf(rv), safe = B.inv > 0 || B.fever > 0 || B.dash > 0;
+    if (rel === 'prey') { eatRival(rv); continue; }
+    if (!safe) {
+      if (rel === 'eat' && G.t < DUR - GRACE) { swallowed(rv); return; }
+        if (rv.pers === 'tease' && rv.r / B.r >= SWALLOW_Q && G.t < DUR - GRACE && Math.random() < .12) { shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Chán quá, nuốt luôn!', 'Ực! Lỡ mồm~', 'Hết trò rồi, măm!'])); swallowed(rv); return; }   // Tím: bored enough, it gulps you down (rarely)
+      bitten(rv, rel === 'even' ? 'light' : 'bite');
+    }
+    // otherwise (or after a bite) the two bounce apart
+    const nx = dx / (d || 1), nz = dz / (d || 1), over = rr * .92 - d, tot = B.r * B.r + rv.r * rv.r;
+    B.x -= nx * over * rv.r * rv.r / tot; B.z -= nz * over * rv.r * rv.r / tot; rv.x += nx * over * B.r * B.r / tot; rv.z += nz * over * B.r * B.r / tot;
+    const push = 3 + rv.r; B.vx -= nx * push * rv.r / (B.r + rv.r) * 2; B.vz -= nz * push * rv.r / (B.r + rv.r) * 2; rv.vx += nx * push * .6; rv.vz += nz * push * .6;
+    if (B.inv <= 0 && rel === 'even') { sfx.bump(); G.shake = .15; }
+  }
+}
+
+/* ---------------- the frame ---------------- */
+function update(dt) {
+  G.clock += dt; G.frame = (G.frame || 0) + 1;
+  if (G.mode === 'play' && G.tut) tutTick();
+  if (G.mode === 'play' && !G.tut) {
+    G.t -= dt;
+    const sec = Math.ceil(G.t); if (sec !== G.lastSec) { G.lastSec = sec; if (sec === 10) { callout('10 GIÂY CUỐI!', 'gold', true); buzz(30); } if (sec <= 10 && sec > 0) sfx.tick(sec <= 5); }
+    if (G.t <= 0) { G.t = 0; endGame(); }
+  }
+  const playing = G.mode === 'play';
+  let [ix, iy] = playing ? readInput() : [0, 0];
+  const pd = playing ? seekDir(dt) : null;
+  updateMark(dt);
+  // touch only, in the frenzy: when the eating dries up and the next target is a way off, the ball dashes by itself
+  if (playing && G.touch && B.fever > 0 && B.dashCd <= 0 && B.dash <= 0) {
+    const starving = G.clock - (B.lastEat || 0) > .45;   // nothing eaten for a moment: dash now; otherwise every couple of seconds anyway
+    const v = seekVec(), o = seek.o, far = seek.on && Math.hypot((o ? o.x : seek.x) - B.x, (o ? o.z : seek.z) - B.z) > B.r * 2 + 1.2;
+    if (v && far && (starving || G.clock - (B.autoAt || -9) > 1.8)) { B.autoAt = G.clock; dash(); const db = $('#dashBtn'); db.classList.add('pressed', 'auto'); setTimeout(() => db.classList.remove('pressed', 'auto'), 160); }
+  }
+  if (playing && CTL === 'tap' && G.touch && !seek.on && seek.ended && G.clock - seek.ended > 1.2 && (G.tapNudge || 0) < 2) { G.tapNudge = (G.tapNudge || 0) + 1; seek.ended = 0; const h = $('#hint'); $('#hint span').textContent = 'Chạm để lăn tiếp'; h.hidden = false; setTimeout(() => { h.hidden = true; setHint(); }, 1600); }
+  let [wx, wz] = pd || screenToWorld(ix, iy);
+  if (playing && (wx || wz)) { G.moved += dt; if (G.moved > .6) $('#hint').hidden = true; }
+  if (playing) [wx, wz] = assist(wx, wz);
+  physics(B, wx, wz, dt, playing);
+  for (const rv of rivals) { const [ax, az] = (playing && !G.tut) || G.mode === 'end' ? rivalAI(rv, dt) : [0, 0]; physics(rv, ax, az, dt, playing); }
+  if (playing && !G.tut) ballsMeet();
+  // a rival that could swallow you is close: red screen edge and a heartbeat
+  { const near = playing && !G.tut && rivals.some(rv => rv.alive && relOf(rv) === 'eat' && Math.hypot(rv.x - B.x, rv.z - B.z) < rv.r + B.r + 5);
+    if (near !== G.dangerOn) { G.dangerOn = near; document.body.classList.toggle('danger', near); }
+    if (near && G.clock - (G.beatAt || 0) > .55) { G.beatAt = G.clock; tone(70, .12, 'sine', .25, .8); tone(60, .1, 'sine', .2, .8, .14); } }
+  // respawn eaten rivals far from you, small again
+  G.respawn = G.respawn.filter(rs => { rs.t -= dt; if (rs.t > 0 || !playing) return true; const [x, z] = roadSpot([[B.x, B.z]], 18); spawnRival(rs.k, x, z, Math.max(.42, B.rT * bandOf(rs.k) * (rs.k >= 2 ? .62 : .8))); return false; });
+  // rivals that fell behind their band drift back up towards it (they have been eating somewhere off screen)
+  // rivals grow by eating, like you. If one falls well behind its role it may catch up a little, but never faster than you
+  // have been growing lately; and none grows past its role (the cap in grow). Nothing balloons on its own any more
+  if (playing) {
+    const g = Math.max(0, (B.rT - (G.prevR ?? B.rT)) / dt); G.prevR = B.rT; G.pGrow = (G.pGrow || 0) + (g - (G.pGrow || 0)) * Math.min(1, dt * .5);
+    for (const rv of rivals) { const want = B.rT * bandOf(rv.k) * .85; if (rv.rT < want * .8) rv.rT = Math.min(want * .8, rv.rT + G.pGrow * bandOf(rv.k) * .6 * dt); else if (rv.rT > want * 1.27) rv.rT += (want * 1.27 - rv.rT) * Math.min(1, dt * .1); if (rv.pers === 'glutton') rv.rT = Math.min(rv.rT, LA_MAX); }
+  }
+  // combo and frenzy timers
+  if (B.comboT > 0) { B.comboT -= dt; $('#cmTime').style.transform = `scaleX(${Math.max(0, B.comboT / comboWin()).toFixed(2)})`; if (B.comboT <= 0) { B.combo = 0; comboEl.hidden = true; } }
+  if (B.fever > 0) { B.fever -= dt; const p = .35 + .25 * Math.sin(G.clock * 14); B.mat.emissive.setRGB(p, p * .45, p * .7); if (B.fever <= 0) endFever(); }
+  B.dashCd = Math.max(0, B.dashCd - dt);
+  city.debris = city.debris.filter(d => !d.dead); settleFloaters(dt); updateFx(dt);
+  moveCity(dt);
+  B.lastDrop += dt;
+  G.shake = Math.max(0, G.shake - dt); G.punch = Math.max(0, G.punch - dt);
+}
+function moveCity(dt) {
+  for (const o of city.movers) {
+    if (!o.alive) continue; const m = o.mov;
+    if (m.t === 'drive') {
+      const bx = B.x - o.x, bz = B.z - o.z, ahead = bx * m.fx + bz * m.fz, side = Math.abs(bx * m.fz - bz * m.fx);
+      let blocked = ahead > 0 && ahead < B.r + o.s + .9 && side < B.r + .5;   // stop for the ball
+      // and for the car in front (if two cars block each other at a junction, the older one goes first)
+      if (!blocked && !(m.ghost > 0)) for (const c of city.cars) {
+        if (c === o || !c.alive) continue; const dx = c.x - o.x, dz = c.z - o.z, gap = o.s + c.s + .35, ah = dx * m.fx + dz * m.fz;
+        if (ah <= 0 || ah > gap || Math.abs(dx * m.fz - dz * m.fx) > .85) continue;
+        const cm = c.mov, ah2 = -dx * cm.fx - dz * cm.fz; if (ah2 > 0 && ah2 < gap && Math.abs(dx * cm.fz - dz * cm.fx) < .85 && o.uid < c.uid) continue;
+        blocked = true; break;
+      }
+      m.wait = blocked ? (m.wait || 0) + dt : 0; m.ghost = Math.max(0, (m.ghost || 0) - dt);
+      if (m.wait > 3.5) { m.ghost = 1.2; m.wait = 0; } // a jam that never clears: squeeze through
+      m.cur = (m.cur ?? m.sp) + ((blocked ? 0 : m.sp) - (m.cur ?? m.sp)) * Math.min(1, dt * 4);
+      m.u += m.cur * dt / (m.from === m.to ? UT_LEN * 1.25 : S);   // a U-turn is a longer (and slower) way round
+      while (m.u >= 1) { m.u -= 1; const nc = m.to; m.from = m.cell; m.cell = nc; m.to = nextCell(nc, m.from); }
+      placeCar(o);
+    } else {
+      const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz), scared = d < B.r * 2.2 + 1.4;
+      if (scared && !m.was && G.mode === 'play' && G.clock - (G.tagAt || -9) > 2.5 && Math.random() < .25) { G.tagAt = G.clock; shoutAt(o.x, .8, o.z, pick(['Đuổi được tớ không?', 'Hí hí, bắt đi!', 'Đố bắt được!', 'Trốn tìm nè!'])); }
+      m.was = scared;
+      m.wt -= dt;
+      if (scared) { const sp = 1.7; m.vx = dx / d * sp; m.vz = dz / d * sp; }
+      else if (m.wt <= 0) { m.wt = rnd(1.5, 4); const a = rnd(0, 6.3), sp = Math.random() < .3 ? 0 : .55; m.vx = Math.cos(a) * sp; m.vz = Math.sin(a) * sp; }
+      const nx = Math.min(m.x0 + m.w - .2, Math.max(m.x0 + .2, o.x + m.vx * dt)), nz = Math.min(m.z0 + m.d - .2, Math.max(m.z0 + .2, o.z + m.vz * dt));
+      // people walk round benches, houses, trees and each other instead of through them
+      let hit = false; const closer = (qx, qz, lim) => { const dn = Math.hypot(qx - nx, qz - nz); return dn < lim && dn < Math.hypot(qx - o.x, qz - o.z); };
+      forNear(nx, nz, 3.5, q => { if (!hit && q.alive && q.s > .12 && closer(q.x, q.z, q.s * .8 + .14)) hit = true; });
+      if (!hit && m.grp) for (const q of m.grp) if (q !== o && q.alive && closer(q.x, q.z, .3)) { hit = true; break; }
+      if (hit) { m.wt = 0; if (scared) { const t = m.vx; m.vx = -m.vz; m.vz = t; } } else { o.x = nx; o.z = nz; }
+      if (m.vx || m.vz) o.ry = Math.atan2(-m.vz, m.vx);
+      o.y = scared ? Math.abs(Math.sin(G.clock * 18 + o.n)) * .08 : 0; // little panicked hops
+    }
+    setInst(o);
+  }
+  for (let i = wobbles.length - 1; i >= 0; i--) {
+    const w = wobbles[i]; w.t += dt; const a = w.a * Math.exp(-w.t * 5) * Math.sin(w.t * 26);
+    if (!w.o.alive || w.t > 1) { if (w.o.alive) { w.o.tilt = 0; setInst(w.o); } wobbles.splice(i, 1); continue; }
+    w.o.tilt = a; setInst(w.o);
+  }
+  for (const d of city.debris) {
+    if (d.landed) continue; d.age += dt; d.vy -= 18 * dt;
+    d.m.position.x += d.vx * dt; d.m.position.z += d.vz * dt; d.m.position.y += d.vy * dt; d.m.rotation.y += d.spin * dt;
+    if (d.m.position.y <= 0) { d.m.position.y = 0; d.landed = true; d.m.quaternion.setFromAxisAngle(UPV, d.m.rotation.y); }
+  }
+}
+function updateCamera(dt, snap) {
+  const target = camDist() * (G.mode === 'end' ? 1.35 : 1) * (1 - G.punch * .35);
+  G.camD += (target - G.camD) * (snap ? 1 : Math.min(1, dt * (G.punch > 0 ? 8 : 2.2)));
+  if (G.mode === 'title') G.camYaw += dt * .12;
+  else { const want = Math.PI / 4; let dy = ((want - G.camYaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; G.camYaw += dy * Math.min(1, dt * 3); }
+  const pitch = .9, d = G.camD;
+  const tx = B.x, ty = B.r * .6, tz = B.z, sh = G.shake > 0 && !CALM ? G.shake * .5 : 0;
+  camera.position.set(tx + Math.sin(G.camYaw) * Math.cos(pitch) * d + rnd(-sh, sh), ty + Math.sin(pitch) * d, tz + Math.cos(G.camYaw) * Math.cos(pitch) * d + rnd(-sh, sh));
+  camera.lookAt(tx, ty, tz);
+  scene.fog.near = d * 1.6; scene.fog.far = d * 4.2 + 24;
+  sun.position.set(tx - 10 - d * .8, 11 + d * .85, tz + 7 + d * .45); sun.target.position.set(tx, 0, tz); // a lowish afternoon sun: long, readable shadows
+  const sz = Math.max(14, d * 2.3); const sc = sun.shadow.camera; // the sun's shadows cover the whole view, not just round the ball
+  if (Math.abs(sc.right - sz) > sz * .08) { sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 80 + d * 3; sc.updateProjectionMatrix(); sun.shadow.normalBias = .015 + sz * .0012; }
+}
+
+/* ---------------- HUD ---------------- */
+const fmtM = r => (r * M_PER_R).toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' m';
+let hudKey = '';
+function hud() {
+  // rival name tags follow their balls
+  for (const rv of rivals) {
+    // on screen the tag floats above the ball; off screen it sticks to the nearest edge so you always know where rivals are
+    let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
+    const W = innerWidth, Ht = innerHeight, top = 96, bot = Ht - 108, edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
+    if (edge) y = Math.min(bot, Math.max(top + 14, y));
+    rv.tag.hidden = G.mode === 'title'; rv.tag.classList.toggle('edge', edge);
+    const hw = (rv.tag.offsetWidth || 120) / 2 + 6; x = Math.min(W - hw, Math.max(hw, x));
+    const rel = relOf(rv), prey = rel === 'prey', danger = rel === 'bite', deadly = rel === 'eat', txt = `${rv.name} · ${fmtM(rv.rT)}`;
+    if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
+    rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
+    rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
+  }
+  // the level-up pointer: above the target when it is on screen, on the screen edge pointing at it when it is not
+  const sk = $('#seek');
+  if (G.seek && (G.clock > G.seek.until || !G.seek.o.alive || G.mode !== 'play' || Math.hypot(G.seek.o.x - B.x, G.seek.o.z - B.z) < B.r + G.seek.o.s + .5)) G.seek = null;
+  if (!G.seek) sk.hidden = true;
+  else {
+    const o = G.seek.o; let [x, y] = screenOf(o.x, o.k.h * o.sc + .2, o.z); const behind = _v.z > 1, W = innerWidth, Ht = innerHeight;
+    if (sk._t !== o.k.label) { sk.querySelector('span').textContent = 'Ăn được: ' + o.k.label; sk._t = o.k.label; }
+    sk.hidden = false;
+    if (!behind && x > 40 && x < W - 40 && y > 120 && y < Ht - 120) { sk.classList.remove('edge'); sk.style.setProperty('--a', '90deg'); sk.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
+    else {
+      let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
+      const hw = (sk.offsetWidth || 140) / 2 + 10, k = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - 185 : Ht / 2 - 130) / Math.abs(dy || 1e-3));
+      sk.classList.add('edge'); sk.style.setProperty('--a', Math.atan2(dy, dx) * 180 / Math.PI + 'deg');
+      sk.style.transform = `translate(${(W / 2 + dx * k).toFixed(0)}px,${(Ht / 2 + dy * k).toFixed(0)}px) translate(-50%,-50%)`;
+    }
+  }
+  const db = $('#dashBtn'); db.hidden = G.mode !== 'play' && G.mode !== 'count';
+  const cd = B.dashCd / (B.fever > 0 ? 1 : 2.4); db.classList.toggle('cd', cd > 0); $('#dashRing').setAttribute('stroke-dashoffset', (176 * cd).toFixed(1));
+  if (B.fever > 0) $('#feverBar').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%';
+  const t = Math.max(0, G.t), key = Math.ceil(t) + '|' + B.rT.toFixed(3) + '|' + B.tier;
+  if (key === hudKey) return; hudKey = key;
+  $('#tmTxt').textContent = `${Math.floor(Math.ceil(t) / 60)}:${String(Math.ceil(t) % 60).padStart(2, '0')}`;
+  $('#tmRing').setAttribute('stroke-dashoffset', (88 * (1 - t / DUR)).toFixed(1));
+  $('#tm').classList.toggle('hurry', t <= 10 && G.mode === 'play');
+  $('#szTxt').textContent = fmtM(B.rT);
+  const lo = TIERS[B.tier][0], hi = TIERS[B.tier + 1] ? TIERS[B.tier + 1][0] : lo;
+  $('#tierTxt').textContent = TIERS[B.tier + 1] ? `${TIERS[B.tier][1]} → ${TIERS[B.tier + 1][2].split(',')[0]}` : TIERS[B.tier][1];
+  $('#szBar').style.width = (hi > lo ? Math.min(100, (B.rT - lo) / (hi - lo) * 100) : 100) + '%';
+}
+// after a level-up, point at the nearest thing you could not eat before but can now
+function seekNew() {
+  const lo = TIERS[B.tier][0] * EAT * .85, hi = B.rT * EAT; let best = null, bd = 1e9;
+  for (const o of city.objs) { if (!o.alive || o.s <= lo || o.s > hi) continue; const d = Math.hypot(o.x - B.x, o.z - B.z) - o.s * 4; if (d < bd) { bd = d; best = o; } }
+  G.seek = best && bd > B.r * 2 + 2 ? {o: best, until: G.clock + 7} : null;
+}
+function levelUp() {
+  const tr = TIERS[B.tier]; sfx.level(); buzz([20, 40, 20]); seekNew();
+  toast('LÊN CỠ', tr[1] + (tr[2] ? ` · giờ nuốt được ${tr[2]}` : ''), 'lvl');
+  const el = $('#sz'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up');
+  sparkleAt3D(1.6);
+}
+let toastT = 0;
+function toast(kick, text, tone = '') {
+  const box = $('#toastBox'); clearTimeout(toastT);
+  box.innerHTML = ''; const el = document.createElement('div'); el.className = 'toast card ' + tone;
+  const b = document.createElement('b'), s = document.createElement('span'); b.textContent = kick; s.textContent = text; el.append(b, s); box.appendChild(el);
+  toastT = setTimeout(() => { box.innerHTML = ''; }, 2200);
+}
+const pinsEl = $('#pins');
+let lastPin = 0;
+function screenOf(x, y, z) { _v.set(x, y, z).project(camera); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight]; }
+function floatLabel(text, big, shout, cls) {
+  const now = performance.now(); if (!big && now - lastPin < 150) return; lastPin = now;
+  if (pinsEl.childElementCount > 6) pinsEl.firstChild.remove();
+  const [x, y] = screenOf(B.x, B.r * 2.1, B.z), el = document.createElement('div');
+  el.className = 'pin' + (big ? ' big' : '') + (shout ? ' shout' : '') + (cls ? ' ' + cls : ''); el.textContent = shout || cls ? text : '+ ' + text; el.style.left = (x + rnd(-30, 30)) + 'px'; el.style.top = (y + rnd(-6, 6)) + 'px';
+  pinsEl.appendChild(el); setTimeout(() => el.remove(), 1150);
+}
+
+/* ---------------- sparkles (TechDay style, solid colours) ---------------- */
+const sparkLayer = document.createElement('div'); sparkLayer.className = 'sparkfx'; document.body.appendChild(sparkLayer);
+const STAR = 'M12 0C12.9 6.6 17.4 11.1 24 12C17.4 12.9 12.9 17.4 12 24C11.1 17.4 6.6 12.9 0 12C6.6 11.1 11.1 6.6 12 0Z';
+function sparkle(x, y, light, spread = 22, rise = 0) {
+  if (CALM || sparkLayer.childElementCount > 90) return;
+  const cols = light ? ['#f95396', '#f95396', '#32beff'] : ['#ffffff', '#ffffff', '#ffe3ef'], sz = 7 + Math.random() * 11, el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.setAttribute('viewBox', '0 0 24 24'); el.setAttribute('width', sz); el.setAttribute('height', sz);
+  el.innerHTML = `<path d="${STAR}" fill="${pick(cols)}"/>`; sparkLayer.appendChild(el);
+  const x0 = x + (Math.random() - .5) * spread - sz / 2, y0 = y + (Math.random() - .5) * spread * .7 - sz / 2, dx = (Math.random() - .5) * 26, dy = rise ? -rise * rnd(.5, 1) : 18 + Math.random() * 34, r = (Math.random() - .5) * 120, t = 650 + Math.random() * 500;
+  el.animate([{transform: `translate(${x0}px,${y0}px) scale(0)`, opacity: 0}, {transform: `translate(${x0 + dx * .25}px,${y0 + dy * .2}px) scale(1) rotate(${r * .3}deg)`, opacity: 1, offset: .2}, {transform: `translate(${x0 + dx}px,${y0 + dy}px) scale(0) rotate(${r}deg)`, opacity: 0}], {duration: t, easing: 'ease-out'}).onfinish = () => el.remove();
+}
+function sparkleAt3D(power) { const [x, y] = screenOf(B.x, B.r * 1.4, B.z); for (let k = 0; k < Math.round(5 * power); k++) sparkle(x, y, true, 60 * power, 50 * power); }
+{
+  let lx = -99, ly = -99, lt = 0; const SEL = '.tdh, .tdhead a, .tdband, .tdlink';
+  document.addEventListener('pointermove', e => { const host = e.target.closest && e.target.closest(SEL); if (!host) return; const now = performance.now(); if (Math.hypot(e.clientX - lx, e.clientY - ly) < 9 && now - lt < 60) return; lx = e.clientX; ly = e.clientY; lt = now; sparkle(e.clientX, e.clientY, !host.classList.contains('tdh')); if (Math.random() < .5) sparkle(e.clientX, e.clientY, !host.classList.contains('tdh')); }, {passive: true});
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const host = e.target.closest && e.target.closest(SEL); if (!host) return; for (let k = 0; k < 4; k++) sparkle(e.clientX, e.clientY, !host.classList.contains('tdh')); }, {passive: true});
+}
+// press feedback for buttons (set by script: :active is unreliable on iPhone) and a ripple
+{
+  const unpress = () => document.querySelectorAll('.pressed').forEach(x => x.classList.remove('pressed'));
+  ['pointerup', 'pointercancel', 'blur'].forEach(t => addEventListener(t, unpress, true));
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest && e.target.closest('button, .tdlink'); if (!b || b.disabled) return; b.classList.add('pressed');
+    if (!b.classList.contains('go')) return; const r = b.getBoundingClientRect();
+    let w = b.querySelector(':scope > .ripw'); if (!w) { w = document.createElement('span'); w.className = 'ripw'; b.appendChild(w); }
+    const d = document.createElement('span'); d.className = 'rip'; d.style.left = (e.clientX - r.left) + 'px'; d.style.top = (e.clientY - r.top) + 'px'; d.style.setProperty('--rs', Math.ceil(Math.hypot(r.width, r.height) / 8));
+    w.appendChild(d); setTimeout(() => d.remove(), 500); if (e.pointerType === 'touch') buzz(6);
+  }, true);
+}
+
+/* ---------------- screens ---------------- */
+const veil = $('#veil'), panelEl = $('#panel');
+function panel(html) { panelEl.innerHTML = html; veil.hidden = false; panelEl.scrollTop = 0; }
+function closePanel() { veil.hidden = true; }
+const TD_BRAND = `<div class="brandbar"><img src="${TD_LOCK}" alt="MoMo · TechDay '26"></div>`;
+const TD_HEAD = `<div class="tdhead">${TD_BRAND}<a href="https://techday.momo.vn/" target="_blank" rel="noopener"><b>Imagine The Future Workspace</b><span>Human centered ✦ AI powered</span></a></div>`;
+const TD_BAND = `<a class="tdband" href="https://techday.momo.vn/" target="_blank" rel="noopener"><img src="${TD_KEYS}" alt=""><div><b>Imagine The Future Workspace</b><span>Human centered ✦ AI powered</span></div><i>→</i></a>`;
+const ICON = {
+  drag: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><circle cx="20" cy="20" r="9" fill="none" stroke="#f95396" stroke-width="2.5" stroke-dasharray="3 4"/><circle cx="26" cy="15" r="5" fill="#f95396"/></svg>',
+  eat: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><circle cx="17" cy="22" r="9" fill="#f95396"/><rect x="25" y="9" width="8" height="8" rx="2" fill="#32beff" transform="rotate(20 29 13)"/><rect x="7" y="8" width="6" height="6" rx="1.5" fill="#2fb874"/></svg>',
+  rival: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><circle cx="14" cy="23" r="6" fill="#32beff"/><circle cx="25" cy="18" r="9" fill="#f95396"/><path d="M8 12l3 3M11 12l-3 3" stroke="#1d1a22" stroke-width="2" stroke-linecap="round"/></svg>',
+  gift: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><rect x="11" y="17" width="18" height="13" rx="2" fill="#f95396"/><rect x="9" y="13" width="22" height="5" rx="1.5" fill="#f95396"/><rect x="18.5" y="13" width="3" height="17" fill="#fff"/><path d="M20 13c-3-5-8-4-6-1 1 1 4 1 6 1zm0 0c3-5 8-4 6-1-1 1-4 1-6 1z" fill="#a50064"/></svg>'
+};
+const fmtBig = m => m.toLocaleString('vi-VN', {maximumFractionDigits: 1});
+function title() {
+  G.mode = 'title'; $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
+  const best = store.get('best', 0), elig = store.get('elig', null), claim = store.get('claim', null);
+  const tag = claim ? `<span class="dtag">Bạn đã nhận quà</span>` : elig ? `<span class="dtag">Bạn đã đủ điều kiện nhận quà</span>` : `<span class="dtag">Lớn tới ${RANK.A} m (hạng A) để nhận quà</span>`;
+  panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>${tag}
+    <p>Bạn là một cục <b>Cache</b> bé xíu. <b>Nuốt mọi thứ nhỏ hơn mình</b> để lớn dần: trà sữa, ô tô, cả toà nhà MoMo. Có <b>${DUR} giây</b>!</p>
+    <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
+    <div class="opts"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
+    <button class="go" id="start">Bắt đầu lăn</button>
+    ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
+    <button class="linkbtn" id="toAbout">Giới thiệu</button>`);
+  $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
+  $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
+  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); $('#toAbout').onclick = () => about(title);
+}
+function about(back) {
+  const rings = [34, 58, 82, 106, 130, 154].map(r => `<rect x="${170 - r}" y="${100 - r}" width="${2 * r}" height="${2 * r}" rx="${Math.round(r * .32)}"/>`).join('');
+  panel(`<div class="tdtop">${TD_BRAND}<button class="tdi" id="abInfo" aria-label="Thông tin">i</button></div>
+    <div class="tdh"><svg class="tdrings" viewBox="0 0 200 200" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${rings}</svg><img class="tdkc" src="${TD_KEYS_W}" alt="">
+      <div class="tdt"><small>MOMO TECHDAY 2026</small><h2>Imagine<br>The Future<br>Workspace</h2><span>Human centered ✦ AI powered</span></div></div>
+    <div class="tdacts"><div><i>✦</i><b>Tech Contest</b><small>Cuộc thi AI cho sinh viên</small></div><div><i>✦</i><b>TechDay</b><small>Khám phá AI phía sau MoMo</small></div><div><i>✦</i><b>MoMo Talent 2027</b><small>Tài năng công nghệ trẻ</small></div></div>
+    <a class="tdlink" href="https://techday.momo.vn/" target="_blank" rel="noopener"><img src="${TD_KEYS}" alt=""><span><b>Khám phá TechDay</b><small>techday.momo.vn</small></span><i>→</i></a>
+    <button class="go alt" id="abBack">Quay lại</button>
+    <p class="tdsecret" id="abSecret" hidden>Cache Lăn · Bùi Việt Dũng, Core Service · đồ hoạ tham khảo <a href="https://github.com/QingTian1927/rune-race" target="_blank" rel="noopener">Rune Race</a></p>`);
+  $('#abBack').onclick = back;
+  $('#abInfo').onclick = () => { const p = $('#abSecret'); p.hidden = !p.hidden; if (!p.hidden) p.scrollIntoView({block: 'nearest', behavior: 'smooth'}); };
+}
+function startGame() {
+  endTutorial();
+  ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true);
+  G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
+  const c = $('#count'); c.hidden = false; let n = 3;
+  const tick = () => {
+    if (G.mode !== 'count') { c.hidden = true; return; }
+    c.innerHTML = `<span>${n > 0 ? n : 'Lăn!'}</span>`; tone(n > 0 ? 520 : 880, .12, 'triangle', .12, 1.05);
+    if (n-- > 0) setTimeout(tick, 650); else { G.mode = 'play'; setTimeout(() => { c.hidden = true; }, 600); if (DESK || !store.get('seen', false)) $('#hint').hidden = false; }
+  };
+  tick();
+}
+/* ---------------- first-time tutorial: how to move, eat and dash. Once, skippable, the clock does not run ---------------- */
+const tutEl = $('#tut'), handEl = $('#tutHand');
+const TUT = () => [
+  {k: 'Di chuyển', t: DESK ? '<b>WASD</b> hoặc <b>phím mũi tên</b> để lăn. Lăn tới món có vòng sáng nhé.' : CTL === 'tap' ? '<b>Chạm</b> vào món có vòng sáng. Bóng sẽ tự lăn tới và nuốt nó.' : '<b>Kéo nhẹ</b> về phía món có vòng sáng để lăn tới đó.', done: () => B.eaten >= 1},
+  {k: 'Nuốt để lớn', t: 'Nuốt thêm <b>5 món nhỏ hơn bạn</b>. Đồ to hơn sẽ chặn bạn lại.' + (!DESK && CTL === 'tap' ? ' Bóng chỉ tự ăn tiếp 2 món, sau đó bạn chạm tiếp.' : ''), done: s => B.eaten - s.e0 >= 5},
+  {k: 'Lướt', t: DESK ? 'Bấm <b>Space</b> để lướt thật nhanh.' : '<b>Chạm 2 lần</b> hoặc bấm nút <b>⚡</b> để lướt thật nhanh.', done: () => B.dash > 0},
+  {k: 'Sẵn sàng!', t: 'Nuốt liên tục để vào <b>Chế độ cuồng</b>, né Cache to hơn. Bạn có <b>' + DUR + ' giây</b>!', done: () => false, last: true}
+];
+const tut = {on: false, step: 0, s: {}, tgt: null, steps: []};
+function startTutorial() {
+  ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); resetBalls(); updateCamera(0, true);
+  Object.assign(G, {t: DUR, mode: 'play', tut: true, ended: 0, slow: 0}); seek.on = false; hudKey = ''; hud(); $('#hud').classList.remove('off'); $('#tags').hidden = true; $('#hint').hidden = true;
+  tut.on = true; tut.steps = TUT(); tutStep(0); tutEl.hidden = false;
+}
+function tutStep(n) {
+  tut.step = n; const st = tut.steps[n]; tut.s = {e0: B.eaten}; tut.tgt = null;
+  tutEl.querySelector('.tk').textContent = `${n + 1}/${tut.steps.length} · ${st.k}`; tutEl.querySelector('p').innerHTML = st.t;
+  tutEl.querySelector('.dots').innerHTML = tut.steps.map((_, k) => `<i class="${k < n ? 'ok' : k === n ? 'on' : ''}"></i>`).join('');
+  const go = tutEl.querySelector('.go'); go.hidden = !st.last; tutEl.querySelector('.skip').hidden = !!st.last;
+  tutEl.classList.remove('pop'); void tutEl.offsetWidth; tutEl.classList.add('pop');
+  if (n) { sfx.level(); sparkleAt3D(1); }
+}
+function tutTick() {
+  if (!tut.on) return; const st = tut.steps[tut.step];
+  if (st.done(tut.s)) { tutStep(tut.step + 1); return; }
+  // step 1: point at one small thing close by
+  if (tut.step === 0) {
+    if (!tut.tgt || !tut.tgt.alive) { let bd = 1e9; tut.tgt = null; forNear(B.x, B.z, 6, o => { if (!o.alive || o.s > B.r * EAT) return; const d = Math.hypot(o.x - B.x, o.z - B.z); if (d > 1.6 && d < bd) { bd = d; tut.tgt = o; } }); }
+    if (tut.tgt) { const [x, y] = screenOf(tut.tgt.x, 0, tut.tgt.z); handEl.hidden = false; handEl.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`; } else handEl.hidden = true;
+  } else handEl.hidden = true;
+}
+function endTutorial() { tut.on = false; G.tut = false; tutEl.hidden = true; handEl.hidden = true; }
+tutEl.querySelector('.skip').onclick = tutEl.querySelector('.go').onclick = () => { store.set('tut', true); startGame(); };
+
+function pause() {
+  if (G.mode !== 'play') return; G.mode = 'pause'; input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; jid = null;
+  panel(`<div class="kicker">TẠM DỪNG</div><h2>Cache đang nghỉ</h2><p>Cỡ hiện tại <b>${fmtM(B.rT)}</b> · còn <b>${Math.ceil(G.t)} giây</b>.</p>
+    <label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label>
+    ${DESK ? '' : `<div class="ctl"><span>Điều khiển</span><div class="seg"><button id="ctlP" class="${CTL === 'tap' ? 'on' : ''}">Chạm để đi</button><button id="ctlS" class="${CTL === 'stick' ? 'on' : ''}">Cần gạt</button></div></div>`}
+    <button class="go" id="resume">Tiếp tục</button>${G.tut ? '' : '<button class="link" id="tutAgain">Xem lại hướng dẫn</button>'}<div class="row2"><button class="go alt" id="restart">Chơi lại</button><button class="go alt" id="home">Màn chính</button></div>`);
+  $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); };
+  if (!DESK) { const setC = c => { CTL = c; store.set('ctl', c); $('#ctlP').classList.toggle('on', c === 'tap'); seek.on = false; $('#ctlS').classList.toggle('on', c === 'stick'); setHint(); }; $('#ctlP').onclick = () => setC('tap'); $('#ctlS').onclick = () => setC('stick'); }
+  $('#resume').onclick = () => { closePanel(); G.mode = 'play'; };
+  $('#restart').onclick = startGame; $('#home').onclick = () => { endTutorial(); buildCity(); resetBalls(); title(); };
+  if ($('#tutAgain')) $('#tutAgain').onclick = () => { buildCity(); startTutorial(); };
+}
+$('#pauseBtn').onclick = pause;
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode === 'play') pause(); });
+function endGame() {
+  document.body.classList.remove('danger'); G.dangerOn = false;
+  G.mode = 'end'; G.ended = G.clock; sfx.end(); $('#dashBtn').hidden = true; comboEl.hidden = true; endFever(); buzz([30, 60, 30]); store.set('seen', true);
+  input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; $('#hint').hidden = true;
+  if (G.dead) toast('BỊ NUỐT', `${G.dead.name} đã nuốt chửng Cache ${fmtM(B.rT)} của bạn`, 'lvl');
+  else toast('HẾT GIỜ', 'Cache của bạn dài ' + fmtM(B.rT), 'lvl');
+  setTimeout(G.dead ? results : quiz, G.dead ? 1900 : 1500);
+}
+/* bonus question at the end: general tech knowledge, one per game, never the same one twice in a row */
+const QUIZ = [
+  {q: 'Dữ liệu cần tìm đã có sẵn trong cache nên được trả về ngay. Trường hợp này gọi là gì?', o: ['Cache hit', 'Cache miss', 'Timeout'], why: 'Tìm thấy sẵn trong cache là cache hit: nhanh và không phải hỏi tới nguồn gốc.'},
+  {q: 'Dữ liệu không có trong cache, hệ thống phải đọc từ database. Trường hợp này gọi là gì?', o: ['Cache miss', 'Cache hit', 'Replication'], why: 'Không có trong cache thì phải hỏi nguồn gốc: đó là cache miss.'},
+  {q: 'Dữ liệu gốc vừa thay đổi. Việc xoá hoặc làm mới bản đã lưu trong cache gọi là gì?', o: ['Cache invalidation', 'Cache warming', 'Load balancing'], why: 'Bản trong cache đã cũ so với dữ liệu gốc nên phải bỏ đi hoặc nạp lại: cache invalidation.'},
+  {q: 'Cache vừa khởi động lại, chưa lưu gì nên hầu hết yêu cầu đều miss. Tình trạng này gọi là gì?', o: ['Cache lạnh (cold cache)', 'Cache nóng (hot cache)', 'Cache đầy'], why: 'Cache trống chưa có dữ liệu nên hit rate rất thấp. Có thể nạp trước dữ liệu hay dùng (cache warming).'},
+  {q: 'TTL (time-to-live) của một mục trong cache dùng để làm gì?', o: ['Đặt thời gian tối đa mục đó được giữ trước khi hết hạn', 'Đo tốc độ mạng', 'Giới hạn số người dùng'], why: 'Hết TTL thì mục bị coi là cũ và phải lấy lại từ nguồn, nhờ vậy dữ liệu không cũ mãi.'},
+  {q: 'Cache đầy, cần bỏ bớt. Chiến lược LRU sẽ bỏ mục nào trước?', o: ['Mục lâu nhất chưa được dùng tới', 'Mục mới được thêm vào nhất', 'Mục có kích thước lớn nhất'], why: 'LRU (Least Recently Used) bỏ mục lâu nhất không ai đụng tới, vì khả năng cần lại thấp nhất.'},
+  {q: 'Một key rất hot vừa hết hạn, hàng nghìn request cùng lúc đổ về database. Hiện tượng này gọi là gì?', o: ['Cache stampede', 'Cache hit', 'Replication lag'], why: 'Nhiều request cùng miss một lúc dồn hết về nguồn (thundering herd). Cách chữa: khoá khi nạp lại, hoặc làm mới trước khi hết hạn.'},
+  {q: 'Cache phù hợp nhất với loại dữ liệu nào?', o: ['Đọc nhiều, ít thay đổi', 'Ghi liên tục, mỗi lần đọc một khác', 'Chỉ đọc đúng một lần'], why: 'Dữ liệu đọc nhiều mà ít đổi thì cache trả lời hộ được nhiều lần, ít phải làm mới.'},
+  {q: 'Trong mô hình Primary – Replica, thao tác ghi (thêm, sửa, xoá) nên gửi tới đâu?', o: ['Primary', 'Replica gần nhất', 'Bất kỳ Replica nào'], why: 'Chỉ bản gốc nhận ghi để dữ liệu không bị lệch, sau đó các Replica chép theo.'},
+  {q: 'Replica luôn chậm hơn Primary vài mili giây tới vài giây. Hiện tượng này gọi là gì?', o: ['Replication lag', 'Cache hit', 'Deadlock'], why: 'Thay đổi phải mất thời gian để chép từ bản gốc tới bản sao: replication lag.'},
+  {q: 'Vừa đổi ảnh đại diện xong, mở lại hồ sơ vẫn thấy ảnh cũ. Nguyên nhân hay gặp nhất là gì?', o: ['Lần đọc đi vào Replica chưa kịp cập nhật', 'Ảnh mới bị xoá', 'Primary lưu sai'], why: 'Đọc ngay sau khi ghi mà trúng bản sao cũ. Nhiều hệ thống cho đọc từ Primary trong vài giây đầu (read-your-writes).'},
+  {q: 'Thêm nhiều Replica giúp ích cho loại tải nào?', o: ['Tải đọc', 'Tải ghi', 'Cả hai như nhau'], why: 'Replica chia bớt việc đọc. Ghi vẫn phải qua Primary, còn tốn thêm công đồng bộ cho từng bản sao.'},
+  {q: 'Primary bị sập, một Replica được nâng lên làm Primary mới. Quá trình này gọi là gì?', o: ['Failover', 'Sharding', 'Caching'], why: 'Failover là chuyển vai trò sang máy dự phòng để hệ thống tiếp tục chạy.'},
+  {q: 'Chia dữ liệu ra nhiều database, mỗi database giữ một phần người dùng. Kỹ thuật này gọi là gì?', o: ['Sharding', 'Replication', 'Caching'], why: 'Sharding chia nhỏ dữ liệu theo khoá (ví dụ theo ID) để mỗi máy chỉ gánh một phần.'},
+  {q: 'Load balancer làm nhiệm vụ gì?', o: ['Chia request đều cho nhiều server', 'Nén dữ liệu', 'Mã hoá mật khẩu'], why: 'Chia tải để không server nào bị dồn quá sức, và bỏ qua server đang lỗi.'},
+  {q: 'Request chờ quá giới hạn thời gian cho phép rồi bị huỷ. Lỗi này gọi là gì?', o: ['Timeout', 'Cache hit', 'Failover'], why: 'Quá thời gian chờ thì request bị huỷ, người dùng thấy lỗi dù server có thể vẫn chạy.'},
+  {q: 'Gửi lại một yêu cầu thanh toán nhiều lần mà tiền chỉ bị trừ đúng một lần. Tính chất này gọi là gì?', o: ['Idempotency', 'Latency', 'Sharding'], why: 'Thao tác idempotent cho cùng kết quả dù chạy lại bao nhiêu lần: rất quan trọng khi mạng chập chờn phải retry.'},
+  {q: 'Thời gian một request đi từ người dùng tới server và quay về gọi là gì?', o: ['Độ trễ (latency)', 'Băng thông (bandwidth)', 'Dung lượng (storage)'], why: 'Latency đo một request mất bao lâu. Throughput đo bao nhiêu request xử lý được mỗi giây.'},
+  {q: 'Tìm đường ngắn nhất (ít bước nhất) giữa hai người trong mạng bạn bè nên dùng thuật toán nào?', o: ['BFS (tìm kiếm theo chiều rộng)', 'Sắp xếp nổi bọt', 'Tìm kiếm nhị phân'], why: 'BFS loang ra từng lớp: bạn, bạn của bạn… nên gặp người cần tìm ở lớp nào thì đó là số bước ít nhất.'},
+  {q: "Tính năng 'Những người bạn có thể biết' thường dựa chủ yếu vào điều gì?", o: ['Số bạn chung giữa hai người', 'Tên giống nhau', 'Thời điểm tạo tài khoản'], why: 'Càng nhiều bạn chung thì càng có khả năng hai người quen nhau ngoài đời.'},
+  {q: 'Người dùng mới chưa có lịch sử hay kết nối nào, hệ thống khó gợi ý cho họ. Bài toán này gọi là gì?', o: ['Cold start', 'Cache miss', 'Deadlock'], why: 'Chưa có dữ liệu để dựa vào: phải dùng thông tin khác như danh bạ, sở thích khai báo, hoặc gợi ý phổ biến.'},
+  {q: 'Chia khách hàng thành các nhóm có chung đặc điểm để gửi đúng ưu đãi gọi là gì?', o: ['Phân khúc (segmentation)', 'Sao chép (replication)', 'Cân bằng tải'], why: 'Segmentation giúp nhắm đúng người, đỡ lãng phí và đỡ làm phiền khách.'},
+  {q: 'Một khách vừa rút lại đồng ý nhận quảng cáo. Hệ thống nên ngừng gửi khi nào?', o: ['Ngay lập tức', 'Cuối tháng', 'Sau chiến dịch đang chạy'], why: 'Consent phải được tôn trọng ngay khi khách đổi ý: gửi tiếp là vi phạm quyền riêng tư.'},
+  {q: 'Tỉ lệ người nhận ưu đãi thực sự dùng nó gọi là gì?', o: ['Tỉ lệ chuyển đổi (conversion rate)', 'Tỉ lệ cache hit', 'Uptime'], why: 'Conversion rate cho biết chiến dịch hiệu quả thật hay chỉ gửi cho đẹp số.'},
+  {q: 'Giới hạn số lần gửi thông báo cho mỗi người trong một khoảng thời gian gọi là gì?', o: ['Frequency cap', 'Rate of return', 'Cache TTL'], why: 'Gửi quá dày làm khách mệt và tắt thông báo: frequency cap giữ trải nghiệm dễ chịu.'}
+];
+const QUIZ_M = 1;   // a right answer adds 1 m
+function quiz() {
+  const last = store.get('lastq', ''), pool = QUIZ.filter(q => q.q !== last), Q = pick(pool); store.set('lastq', Q.q);
+  const order = Q.o.map((o, n) => n).sort(() => Math.random() - .5);
+  panel(`<div class="kicker">CÂU HỎI THƯỞNG · ĐÚNG +${QUIZ_M} M</div><h2 class="qh">${Q.q}</h2>
+    <div class="quiz">${order.map(n => `<button data-n="${n}"><span>${Q.o[n]}</span></button>`).join('')}</div>
+    <p id="why" class="why"></p><button class="go" id="qNext" hidden>Xem kết quả</button><button class="linkbtn" id="qSkip">Bỏ qua, xem kết quả</button>`);
+  $('#qSkip').onclick = () => results();
+  document.querySelectorAll('.quiz button').forEach(b => b.onclick = () => {
+    const ok = +b.dataset.n === 0; $('#qSkip').hidden = true; b.classList.add('picked');
+    document.querySelectorAll('.quiz button').forEach(x => {
+      x.disabled = true;
+      if (+x.dataset.n === 0) { x.classList.add('ok'); x.insertAdjacentHTML('beforeend', '<i class="mk">✓</i>'); }
+      else if (x !== b) x.classList.add('fade');
+    });
+    if (ok) { G.quizM = QUIZ_M; sfx.level(); buzz(30); } else { b.classList.add('no'); b.insertAdjacentHTML('beforeend', '<i class="mk">✕</i>'); buzz([20, 30, 20]); }
+    $('#why').innerHTML = `<b class="${ok ? 'okc' : 'noc'}">${ok ? `Chính xác! +${QUIZ_M} m.` : 'Chưa đúng.'}</b> ${Q.why}`;
+    const nx = $('#qNext'); nx.hidden = false; nx.onclick = () => results();
+  });
+}
+const rankOf = m => m >= RANK.S ? 'S' : m >= RANK.A ? 'A' : m >= RANK.B ? 'B' : 'C';
+// the bars moved (A 20 -> 25, S 33 -> 35): an unclaimed result from before that no longer makes A does not count any more
+{ const e = store.get('elig', null); if (e && !store.get('claim', null)) { if (e.m < RANK.A) store.set('elig', null); else if (e.rank !== rankOf(e.m)) store.set('elig', {...e, rank: rankOf(e.m)}); } }
+const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function giftBlock(elig, now) {
+  const claim = store.get('claim', null);
+  if (claim) return `<div class="prize claimed">Đã nhận quà lúc <b>${hhmm(claim.at)}</b> · hạng ${claim.rank}, ${fmtBig(claim.m)} m</div>`;
+  if (!elig) return `<div class="prize no">Cần lớn tới <b>${RANK.A} m</b> (hạng A) để nhận quà. Chơi lại bao nhiêu lần cũng được!</div>`;
+  return `<div class="prize live" id="giftLive"><div class="lv"><b>ĐỦ ĐIỀU KIỆN NHẬN QUÀ</b><span id="liveClock"></span></div>
+    <div>${now ? 'Chúc mừng! ' : `Bạn đã đạt hạng ${elig.rank} (${fmtBig(elig.m)} m) ở lượt trước. `}Đưa điện thoại này cho anh chị ở trạm Core Service.</div>
+    <button class="hold" id="holdBtn"><i></i><span>Trạm: giữ 2 giây để xác nhận đã phát quà</span></button></div>`;
+}
+function wireGift() {
+  const clock = $('#liveClock'); if (clock) { const tick = () => { if (!document.body.contains(clock)) return; const d = new Date(); clock.textContent = hhmm(d) + ':' + String(d.getSeconds()).padStart(2, '0'); setTimeout(tick, 250); }; tick(); }
+  const hb = $('#holdBtn'); if (!hb) return; const fill = hb.querySelector('i'); let t0 = 0, raf = 0;
+  const stop = () => { t0 = 0; cancelAnimationFrame(raf); fill.style.width = '0%'; };
+  const step = () => { if (!t0) return; const k = (performance.now() - t0) / 2000; fill.style.width = Math.min(100, k * 100) + '%'; if (k < 1) { raf = requestAnimationFrame(step); return; }
+    const elig = store.get('elig', null); store.set('claim', {at: Date.now(), rank: elig.rank, m: elig.m}); buzz(40); $('#giftLive').outerHTML = giftBlock(elig, false); };
+  hb.addEventListener('pointerdown', e => { e.preventDefault(); t0 = performance.now(); raf = requestAnimationFrame(step); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hb.addEventListener(ev, stop)); hb.addEventListener('contextmenu', e => e.preventDefault());
+}
+function results() {
+  $('#tags').hidden = true;
+  const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : G.quizM || 0)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
+  if (rec) store.set('best', m);
+  let elig = store.get('elig', null);
+  if (GIFT_RANKS.includes(rank) && (!elig || m > elig.m)) { elig = {m, rank, at: Date.now()}; store.set('elig', elig); }
+  const cats = Object.entries(B.cats).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const CMP = [[.25, 'ly trà sữa'], [.5, 'chú mèo'], [1.9, 'xe máy'], [4.5, 'ô tô'], [11, 'xe buýt'], [20, 'toà nhà 6 tầng']];
+  const cmp = CMP.filter(c => m >= c[0]).pop() || CMP[0], times = m / cmp[0], nCmp = times >= 10 ? Math.round(times) : Math.round(times * 10) / 10;
+  // so close: if the next rank is within reach, say exactly how close (the best reason to press "Lăn lại")
+  const nextRank = {C: 'B', B: 'A', A: 'S'}[rank] || null, need = nextRank ? Math.round((RANK[nextRank] - m) * 10) / 10 : 0;
+  const nearNext = nextRank && need <= RANK[nextRank] * .35 ? nextRank : null;
+  const line = {D: `Bị ${dead ? G.dead.name : ''} nuốt mất rồi! Né Cache có nhãn CHẠY nhé.`, S: 'Cả thành phố run sợ!', A: 'Một cục Cache đáng gờm!', B: 'Lớn nhanh đấy, thêm chút nữa!', C: 'Khởi động thôi, lăn lại nào!'}[rank];
+  panel(`<div class="kicker">${dead ? 'BỊ NUỐT' : 'HẾT GIỜ'} · CACHE LĂN</div>
+    <div class="rank"><div class="L ${rank} slam">${rank}</div><div><strong id="resM">0 m</strong><small>${line}${G.quizM && !dead ? ` · gồm +${G.quizM} m câu hỏi` : ''}${rec && best ? ' · Kỷ lục mới!' : best ? ` · Kỷ lục ${fmtBig(best)} m` : ''}</small></div></div>
+    ${nearNext ? `<div class="tease">Chỉ thiếu <b>${fmtBig(need)} m</b> nữa là hạng ${nearNext}!</div>` : ''}
+    ${giftBlock(GIFT_RANKS.includes(rank) || elig ? elig : null, GIFT_RANKS.includes(rank))}
+    <div class="stats"><div><b>${B.eaten}</b><small>món đã nuốt</small></div><div><b class="txt">${B.biggest ? B.biggest.label : '—'}</b><small>món to nhất</small></div><div><b>x${B.maxCombo || 0}</b><small>combo dài nhất</small></div></div>
+    <div class="cmp">To bằng <b>${fmtBig(nCmp)} ${cmp[1]}</b> xếp hàng${G.rivalsEaten ? ` · nuốt <b>${G.rivalsEaten} Cache đối thủ</b>` : ''}</div>
+    <div class="coll">Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b> món${collNew ? ` · <b>+${collNew} mới</b> ván này` : ''}</div>
+    ${cats.length ? `<div class="ate">${cats.map(([c, n]) => `<span>${n} ${c}</span>`).join('')}</div>` : ''}
+    <button class="go" id="again">Lăn lại</button><button class="go alt" id="home">Màn chính</button>${TD_BAND}`);
+  $('#again').onclick = startGame; $('#home').onclick = () => { buildCity(); resetBalls(); title(); };
+  wireGift();
+  // the size counts up from zero, then the rank letter slams down
+  { const el = $('#resM'), t0 = performance.now(), D = CALM ? 1 : 750; const stepN = () => { const k = Math.min(1, (performance.now() - t0) / D), v = m * (1 - Math.pow(1 - k, 3)); if (!el.isConnected) return; el.textContent = fmtBig(Math.round(v * 10) / 10) + ' m'; if (k < 1) { requestAnimationFrame(stepN); if (Math.random() < .3) tone(600 + 900 * k, .03, 'square', .02, 1); } else { tone(880, .12, 'triangle', .1, 1.5); } }; requestAnimationFrame(stepN); }
+  if (rank === 'S' || rank === 'A') { const r = $('.rank .L').getBoundingClientRect(); for (let k = 0; k < 14; k++) sparkle(r.left + r.width / 2, r.top + r.height / 2, true, 90, 60); }
+}
+
+/* ---------------- loop ---------------- */
+// draw only the city chunks the camera can see (and, in light graphics, nothing past the fog)
+const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
+function cull() {
+  if (LITE) { const f = scene.fog.far + 8; if (Math.abs(camera.far - f) > 2) { camera.far = f; camera.updateProjectionMatrix(); } }
+  camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
+  // small things in chunks far from the camera are mere specks: skip them (they are still there to be eaten)
+  const lod = LITE ? .022 : .008;
+  for (const c of city.chunks) { if (!_fr.intersectsSphere(c.sphere)) { c.im.visible = false; continue; } const d = camera.position.distanceTo(c.sphere.center) - c.sphere.radius; c.im.visible = d <= 0 || c.h / d > lod; }
+  for (const d of sceneryParts) d.visible = _fr.intersectsSphere(d.userData.sphere);
+}
+// light graphics: if the phone still cannot keep up, render at a lower resolution (and go back up if it recovers)
+let resAcc = 0, resN = 0, resLvl = 0;
+function adaptRes(dt) {
+  if (G.mode !== 'play') return; resAcc += dt; resN++;
+  if (resAcc < 2) return; const avg = resAcc / resN; resAcc = 0; resN = 0;
+  const lvls = [1, .8, .65];
+  if (avg > .042 && resLvl < 2) resLvl++; else if (avg < .03 && resLvl > 0) resLvl--; else return;
+  renderer.setPixelRatio(lvls[resLvl]); renderer.setSize(innerWidth, innerHeight, false);
+}
+const FRAME_MIN = LITE ? 1000 / 31 : 0;
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (FRAME_MIN && now - last < FRAME_MIN - 1) return;
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (G.mode !== 'pause') {
+    const k = G.mode === 'end' ? Math.max(.15, 1 - (G.clock - G.ended) * 1.2) : 1;
+    const slow = G.slow > 0 && !CALM ? .3 : 1; G.slow = Math.max(0, G.slow - dt);
+    update(dt * k * slow); updateCamera(dt);
+  }
+  if (G.mode === 'play' || G.mode === 'count' || G.mode === 'end') hud();
+  cull();
+  renderer.render(scene, camera);
+  if (LITE) adaptRes(dt);
+}
+/*TESTHOOK*/
+buildCity(); resetBalls(); updateCamera(0, true); title();
+requestAnimationFrame(loop);

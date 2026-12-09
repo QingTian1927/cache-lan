@@ -1,0 +1,219 @@
+# Cache Lăn
+
+Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại TechDay Open Office. Bạn là một cục **Cache** bé xíu, có **60 giây** để lăn quanh thành phố và nuốt mọi thứ nhỏ hơn mình để lớn dần: ly trà sữa, xe máy, ô tô, rồi cả toà nhà MoMo. Lối chơi lấy cảm hứng từ thể loại Katamari.
+
+![Cache Lăn trên điện thoại: màn chính, đối thủ, chế độ cuồng, câu hỏi thưởng, kết quả](docs/media/hero.jpg)
+
+- Một file HTML duy nhất, dùng three.js r128. Không cần server, không cần cài đặt.
+- Làm cho điện thoại trước: chạm để đi, có chế độ đồ hoạ nhẹ cho máy yếu. Trên máy tính chơi bằng bàn phím.
+- Thành phố được dựng ngẫu nhiên mỗi lần chơi, có xe cộ và người đi lại.
+
+## Mục lục
+
+- [Cách chơi](#cách-chơi)
+- [Các Cache đối thủ](#các-cache-đối-thủ)
+- [Hạng và quà](#hạng-và-quà)
+- [Thế giới trong game](#thế-giới-trong-game)
+- [Danh mục model](#danh-mục-model)
+- [Kỹ thuật](#kỹ-thuật)
+- [Chạy, build và kiểm thử](#chạy-build-và-kiểm-thử)
+- [Giả lập tỉ lệ nhận quà](#giả-lập-tỉ-lệ-nhận-quà)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Ghi công và giấy phép](#ghi-công-và-giấy-phép)
+
+## Cách chơi
+
+| | Điện thoại | Máy tính |
+|---|---|---|
+| Di chuyển | Chạm vào chỗ hoặc món muốn tới, bóng tự lăn và ăn tiếp vài món gần đó. Có thể đổi sang **Cần gạt** (kéo để lái) trong cài đặt | `WASD` hoặc phím mũi tên |
+| Lướt (⚡) | Chạm 2 lần hoặc bấm nút ⚡ | `Space` |
+| Tạm dừng | Nút ⏸ | `P` hoặc `Esc` |
+| Bắt đầu / chơi lại | Nút trên màn hình | `Enter` |
+
+- **Nuốt đồ nhỏ hơn mình.** Món có bán kính không quá 0,8 lần của bạn thì nuốt được. Mỗi món nuốt vào dính lên quả bóng, và bạn lớn theo diện tích của món (`r² += k · s²`).
+- **Đâm vào thứ quá to** thì bị nảy ra. Từ 10 m trở lên, đâm mạnh sẽ làm rơi đồ và nhỏ đi một chút. Đang lướt thì không bị rơi đồ.
+- **Combo:** nuốt liên tục để giữ combo. Đủ 25 món thì vào **Chế độ cuồng** trong 6 giây: lăn nhanh hơn, hút mọi thứ nhỏ xung quanh. Sau đó cứ mỗi 50 món lại vào một lần.
+- **Lên cỡ:** thanh trên cùng cho biết cỡ tiếp theo và những món sẽ nuốt được khi đạt cỡ đó.
+- **Bộ sưu tập:** mỗi loại đồ vật nuốt được lần đầu sẽ được ghi vào bộ sưu tập (83 món), lưu qua các ván.
+- **Hướng dẫn:** lần chơi đầu tiên có hướng dẫn ngắn về cách di chuyển, có thể bỏ qua.
+- **Câu hỏi thưởng:** hết giờ có 1 câu hỏi trắc nghiệm về kỹ thuật (cache, replication, sharding, load balancing, BFS, phân khúc khách hàng...). Trả lời đúng được +1 m. Bị nuốt thì không có câu hỏi.
+
+## Các Cache đối thủ
+
+Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho biết quan hệ với bạn: **ĂN ĐƯỢC** (nó nhỏ hơn bạn), **NÉ!** (nó cắn được bạn), **CHẠY!** (nó nuốt được bạn).
+
+| Cache | Tính cách | Cách cư xử |
+|---|---|---|
+| 🔵 Xanh, 🟡 Vàng | Hiền | Chỉ lo ăn, không bao giờ đuổi bạn, thấy bạn lại gần thì né. |
+| 🟣 Tím | Thích trêu | Nhìn rất xa và chủ động đi tìm bạn, nhất là trong 30 giây đầu. Đớp 1–3 phát rồi chán, bỏ đi chơi 14–20 giây. Đuổi quá 12 giây không trúng thì cũng bỏ. Rất hiếm khi nuốt bạn (khoảng 12% mỗi lần cắn, khi nó to gấp 1,6 lần bạn trở lên). Lớn ngang bạn tới khoảng 14 m, từ khoảng 20 m thì bạn ăn được nó. |
+| 🟢 Lá | Ham ăn | Chủ yếu lo ăn, chỉ thỉnh thoảng đớp nếu bạn đi sát qua. Khi bạn lớn tới khoảng 60% cỡ của nó, nó coi bạn là mối nguy: đuổi cắn 1–2 lần rồi bỏ đi ăn tiếp. To nhất trong các Cache, tối đa 28 m, nên phải đạt hạng S (35 m) mới ăn được nó. |
+
+**Khi chạm nhau** (so sánh kích thước của đối thủ với bạn):
+
+| Đối thủ so với bạn | Chuyện gì xảy ra |
+|---|---|
+| ≤ 0,8 lần | Bạn nuốt nó (hiệu ứng KO). Nó xuất hiện lại sau 7 giây ở chỗ khác. |
+| 0,8 – 1,25 lần | Nó chỉ giật đồ: vài món rơi ra, nhặt lại được. Riêng Tím làm bạn nhỏ đi 4–6% từ 5 m trở lên. |
+| 1,25 – 1,6 lần | Bị cắn: rơi đồ, nhỏ đi 8–12% (từ 10 m trở lên là 15–20%). Dưới 5 m chỉ bị giật đồ. |
+| ≥ 1,6 lần | Bị nuốt: hết ván, hạng D. Trong 10 giây đầu không ai bị nuốt. |
+
+Đang lướt, đang ở Chế độ cuồng hoặc vừa bị cắn xong (miễn nhiễm 1–1,5 giây) thì không bị cắn.
+
+## Hạng và quà
+
+| Hạng | Kích thước |
+|---|---|
+| **S** | từ 35 m |
+| **A** | từ 25 m |
+| **B** | từ 9 m |
+| **C** | dưới 9 m |
+| **D** | bị nuốt |
+
+- Đạt **hạng A hoặc S** là đủ điều kiện nhận quà. Chơi lại bao nhiêu lần cũng được, lượt tốt nhất được ghi nhớ.
+- Màn kết quả hiện thẻ "Đủ điều kiện nhận quà" kèm đồng hồ chạy theo giây, nên không chụp màn hình gian lận được. Người trực gian **giữ nút 2 giây** để xác nhận đã phát quà. Sau đó máy đó hiện "Đã nhận quà", mỗi máy nhận 1 lần.
+- Mọi thứ lưu trong `localStorage` của trình duyệt (khoá bắt đầu bằng `cachelan-`). Mở `index.html#reset` để xoá kỷ lục và trạng thái quà khi cần thử lại.
+
+## Thế giới trong game
+
+![Toàn cảnh thành phố và vùng thiên nhiên xung quanh](docs/media/map-overview.jpg)
+
+- **Thành phố:** lưới 30 × 30 ô, mỗi ô 4 m. Các vùng xếp theo vòng tròn như một màn Katamari: đồ nhỏ, công viên và chợ ở vòng ngoài (chỗ bắt đầu), nhà ở vòng giữa, cao ốc ở trung tâm quanh quảng trường MoMo. Mỗi lần tải trang, đường sá và nhà cửa được dựng lại ngẫu nhiên.
+- **Đường:** vành đai quanh quảng trường, các trục chính và đường nội khu nhiều kiểu (vòng quanh khu nhà, ngã tư có vòng xoay, đường cong trong công viên, ngõ cụt). Có bước nối các đoạn đường bị tách rời để mạng đường luôn liền.
+- **Giao thông:** xe đi theo làn bên phải, giữ khoảng cách với xe trước, dừng khi bóng chắn đường. Tới ngõ cụt thì quay đầu chữ U thật sự. Người đi bộ tránh nhau.
+- **Công trình đặc biệt:** Tháp Primary, Toà nhà MoMo, Ví MoMo và Heo đất MoMo khổng lồ. Các Cache đối thủ không ăn những công trình này, để dành cho người chơi.
+- **Thiên nhiên quanh thành phố:** đồi, núi, ruộng bậc thang, hồ nước có thuyền, nền cỏ kiểu tam giác low-poly.
+
+| Bản đồ nhìn từ trên xuống | Thành phố nhìn nghiêng |
+|---|---|
+| ![Bản đồ thành phố nhìn từ trên xuống](docs/media/map-top.jpg) | ![Thành phố nhìn nghiêng](docs/media/map-city.jpg) |
+
+## Danh mục model
+
+Tất cả model được dựng bằng code từ các khối cơ bản (hộp bo góc, trụ, cầu, mái), mỗi đỉnh mang màu riêng, không dùng texture. Hiện có 103 model. Các ảnh dưới đây không theo tỉ lệ thật: mỗi model được phóng to vừa ô của nó.
+
+![Đồ ăn, đồ lặt vặt, cây cối, thú cưng, người](docs/media/models-small.png)
+![Xe máy, xe đạp, xích lô](docs/media/models-bikes.png)
+![Ô tô và xe buýt](docs/media/models-cars.png)
+![Nhà và quán xá](docs/media/models-houses.png)
+![Cao ốc, tháp và công trình đặc biệt](docs/media/models-landmarks.png)
+
+## Kỹ thuật
+
+- **Dựng hình:** three.js r128 (tải từ cdnjs). Mỗi model là một geometry đã gộp sẵn (merged), màu nằm ở từng đỉnh. Mỗi loại model là một `InstancedMesh`.
+- **Ánh sáng:** quy trình màu sRGB, ánh sáng bán cầu cộng một mặt trời vàng nhẹ có bóng đổ phủ toàn khung nhìn, vật liệu flat-shading.
+- **Mặt đất:** shader tự viết (qua `onBeforeCompile`) tạo độ chuyển màu nhẹ và mặt tam giác low-poly. Lề đường có gờ, thành phố đặt trên một khối đế.
+- **Hiệu năng:**
+  - Thành phố chia 3 × 3 khối; khối nào ngoài khung nhìn thì không vẽ.
+  - Đồ nhỏ ở xa bị ẩn theo khoảng cách (LOD).
+  - Phần thiên nhiên chia 8 lát để loại bỏ theo khung nhìn.
+- **Chế độ đồ hoạ nhẹ** (công tắc trên màn chính, hoặc `#lite` trên URL):
+  - Vật liệu Lambert, không bóng đổ, có sương mù.
+  - Khoá 30 khung hình/giây.
+  - Tự hạ độ phân giải nếu máy vẫn không theo kịp.
+- **Va chạm:** bộ xếp chỗ đảm bảo không có vật nào chồng lên nhau hay nằm trên mặt đường. Lưới băm không gian dùng để tìm vật ở gần.
+- **Điều khiển "Chạm để đi":** bóng tự lăn tới chỗ được chạm, rồi tự ăn tiếp 2 món gần nhất (30 món khi ở Chế độ cuồng). Ở Chế độ cuồng, trên điện thoại, nút lướt thỉnh thoảng tự bấm.
+
+Các thông số cân bằng chính nằm ở đầu `src/game.js`: `DUR` (thời gian), `GROW` (tốc độ lớn), `EAT` (ngưỡng nuốt), `RANK` (mốc hạng), `RIVAL_BAND`, `BITE_Q`, `SWALLOW_Q`, `GRACE`, `LA_MAX`, `TIM_EARLY`.
+
+## Chạy, build và kiểm thử
+
+**Chơi ngay:** mở `index.html` bằng trình duyệt (cần mạng để tải three.js và font Lexend). Có thể đưa lên GitHub Pages như một trang tĩnh.
+
+**Build:** mã nguồn nằm ở `src/`. Lệnh build ghép chúng thành một file:
+
+```bash
+python3 tools/build.py
+# -> index.html          bản chơi
+# -> build/test.html     bản có móc kiểm thử (window.__ev), dùng cho tests/, sim/ và tools/
+```
+
+**Kiểm thử** (Playwright + Chromium chạy WebGL bằng phần mềm):
+
+```bash
+pip install -r requirements.txt && python3 -m playwright install chromium
+npm install                       # lấy three.js r128 để chạy offline
+THREE_JS=node_modules/three/build/three.min.js python3 tools/build.py
+python3 tests/smoke.py
+```
+
+`tests/smoke.py` kiểm tra:
+
+- dựng thành phố và bắt đầu ván;
+- bot chơi thì bóng lớn lên;
+- hết giờ thì hiện câu hỏi thưởng, cộng +1 m và lên hạng đúng;
+- bị nuốt thì ra hạng D;
+- điều khiển bằng bàn phím;
+- chế độ đồ hoạ nhẹ;
+- xe quay đầu mượt, không giật.
+
+**Chụp ảnh tài liệu:**
+
+```bash
+python3 tools/shot_gameplay.py docs/media                          # ảnh màn hình điện thoại
+python3 tools/shot_map.py docs/media                               # toàn bộ bản đồ
+python3 tools/shot_models.py tools/model_sheets.json docs/media    # danh mục model
+```
+
+## Giả lập tỉ lệ nhận quà
+
+`sim/player.js` mô phỏng người chơi điện thoại thật (chạm để đi) ở 3 mức: người mới, trung bình, quen game. Các mức khác nhau ở nhịp chạm, độ lệch tay, lúc lơ đãng, việc né đối thủ và dùng lướt.
+
+```bash
+python3 sim/run.py novice,average,skilled 70 4 sim/runs.json   # 210 ván
+python3 sim/report.py sim/runs.json 35                         # ước tính cho 35 người tham gia
+```
+
+Giả định của `sim/report.py`:
+
+- Mỗi người chơi 1–3 lượt (tỉ lệ 35/40/25%), tính lượt tốt nhất.
+- Tỉ lệ trả lời đúng câu hỏi thưởng: 55% (người mới), 70% (trung bình), 85% (quen game).
+- Lặp lại 5.000 lần để lấy trung bình và khoảng 90%.
+
+**Mỗi ván** (bản hiện tại, 70 ván mỗi mức):
+
+| Mức | Trung vị | Bị nuốt | Đạt ≥ 25 m | Đạt ≥ 35 m |
+|---|---|---|---|---|
+| Người mới | 6,7 m | 21% | 0% | 0% |
+| Trung bình | 21,7 m | 6% | 39% | 3% |
+| Quen game | 29,8 m | 3% | 74% | 19% |
+
+**Số người nhận quà** (trung bình, trong ngoặc là khoảng 90%):
+
+| Kịch bản (người mới / trung bình / quen game) | 30 người | 35 người | Trong đó hạng S (35 người) |
+|---|---|---|---|
+| Đông người mới (50/35/15) | 11 (6–15) | 12 (8–17) | ~3 |
+| Cân bằng (35/45/20) | 14 (9–18) | 16 (11–21) | ~4 |
+| Nhiều người quen game (20/45/35) | 18 (14–22) | 21 (16–25) | ~6 |
+
+Đây là người chơi giả lập nên kết quả với người thật có thể lệch, nhất là ở nhóm người mới.
+
+## Cấu trúc thư mục
+
+```
+index.html              bản chơi đã build (một file)
+src/
+  head.html             <title>, meta, toàn bộ CSS
+  body.html             khung HTML: HUD, các bảng, nút
+  game.js               toàn bộ game: model, thành phố, vật lý, AI, giao diện
+assets/brand.json       logo và hình nhận diện (ảnh base64), chèn vào lúc build
+tools/
+  build.py              ghép src/ thành index.html và build/test.html
+  shot_*.py             chụp ảnh cho tài liệu
+tests/
+  smoke.py              kiểm thử tự động
+  bot.js                bot lái bóng dùng trong kiểm thử và chụp ảnh
+sim/
+  player.js             mô phỏng người chơi điện thoại
+  run.py, report.py     chạy giả lập và ước tính tỉ lệ quà
+  runs.json             kết quả 210 ván gần nhất
+docs/media/             ảnh trong README
+```
+
+## Ghi công và giấy phép
+
+Mã nguồn được phát hành theo giấy phép **GNU General Public License v3.0**, xem [LICENSE](LICENSE).
+
+- **three.js** r128 (giấy phép MIT), tải từ cdnjs khi chạy, không nằm trong repo.
+- **Font Lexend** (SIL Open Font License), tải từ Google Fonts.
+- **Phong cách đồ hoạ 3D low-poly** tham khảo game [Rune Race](https://github.com/QingTian1927/rune-race).
+- **Tên, logo và hình ảnh nhận diện MoMo** là nhãn hiệu của chủ sở hữu và **không** thuộc phạm vi giấy phép GPL. Phần này gồm ảnh trong `assets/brand.json`, chữ "MoMo" và logo trên các model, và hình nhận diện sự kiện TechDay. Nếu tái sử dụng dự án, hãy thay hoặc gỡ các phần này.

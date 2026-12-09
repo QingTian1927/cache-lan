@@ -1,0 +1,62 @@
+"""Smoke tests for Cache Lăn (Playwright + headless Chromium with software WebGL).
+
+  pip install playwright && python3 -m playwright install chromium
+  THREE_JS=node_modules/three/build/three.min.js python3 tools/build.py
+  python3 tests/smoke.py
+"""
+import pathlib, sys
+from playwright.sync_api import sync_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+URL = (ROOT / 'build/test.html').as_uri()
+BOT = (ROOT / 'tests/bot.js').read_text(encoding='utf8')
+fails = []
+def check(name, ok, info=''):
+    print(('PASS ' if ok else 'FAIL ') + name, info); ok or fails.append(name)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(args=['--use-gl=swiftshader'])
+    def page(w=390, h=844, hash=''):
+        errs = []; pg = b.new_page(viewport={'width': w, 'height': h}, is_mobile=w < 600, has_touch=w < 600)
+        pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.goto(URL + hash); pg.wait_for_timeout(1500); return pg, errs
+    ev = lambda pg, s: pg.evaluate('s => __ev(s)', s)
+
+    # 1. the city builds and a game starts
+    pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)
+    r = ev(pg, '[city.objs.length, city.movers.length, G.mode]')
+    check('start', r[0] > 1000 and r[1] > 100 and r[2] == 'play' and not errs, r)
+
+    # 2. a bot plays 25 s: the ball grows
+    pg.evaluate('s => __ev(s)', BOT)
+    ev(pg, 'G.t = 60; for (let k = 0; k < 25 * 30; k++) { if (window.__wantDash) { window.__wantDash = false; dash(); } update(1 / 30); }')
+    m = ev(pg, 'B.rT * M_PER_R'); check('grows', m > 4, round(m, 1))
+
+    # 3. time up -> bonus question -> results (a right answer adds 1 m)
+    ev(pg, 'readInput = () => [0, 0]; B.rT = B.r = 24.5 / M_PER_R; G.t = .05'); pg.wait_for_timeout(2800)
+    check('quiz shown', ev(pg, '!!document.querySelector(".quiz")'))
+    pg.click('.quiz button[data-n="0"]'); pg.wait_for_timeout(400); pg.click('#qNext'); pg.wait_for_timeout(1200)
+    r = ev(pg, '[document.querySelector(".rank .L").textContent, document.querySelector("#resM").textContent]')
+    check('quiz bonus -> rank A', r[0] == 'A' and r[1].startswith('25,5'), r); pg.close()
+
+    # 4. swallowed by Cache Lá -> rank D, no question
+    pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)
+    ev(pg, "readInput = () => [0, 0]; G.t = 40; const rv = rivals.find(r => r.k === 3); rv.r = rv.rT = B.r * 1.9; rv.think = 99; rv.x = B.x + .2; rv.z = B.z;")
+    pg.wait_for_timeout(3800); r = ev(pg, '[G.mode, !!G.dead, document.querySelector(".rank .L") && document.querySelector(".rank .L").textContent]')
+    check('swallowed -> D', r == ['end', True, 'D'], r); pg.close()
+
+    # 5. keyboard on a desktop: Enter starts, Esc pauses and resumes
+    pg, errs = page(1280, 800); pg.keyboard.press('Enter'); pg.wait_for_timeout(3200); a = ev(pg, 'G.mode')
+    pg.keyboard.press('Escape'); b1 = ev(pg, 'G.mode'); pg.keyboard.press('Escape'); c = ev(pg, 'G.mode')
+    check('keyboard', (a, b1, c) == ('play', 'pause', 'play') and not errs, (a, b1, c)); pg.close()
+
+    # 6. light graphics mode runs
+    pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_timeout(3000)
+    check('lite mode', ev(pg, 'LITE') and ev(pg, 'G.mode') == 'play' and not errs); pg.close()
+
+    # 7. traffic: cars at dead ends make a smooth U-turn (no jumps from one frame to the next)
+    pg, errs = page()
+    r = ev(pg, """(() => { let n = 0, jump = 0; const prev = new Map(); city.cars.forEach(o => prev.set(o, [o.x, o.z, o.mov.from === o.mov.to]));
+      for (let i = 0; i < 2400; i++) { moveCity(1 / 60); for (const o of city.cars) { const [x, z, ut] = prev.get(o), u2 = o.mov.from === o.mov.to;
+        if (u2 && !ut) n++; if (u2 || ut) jump = Math.max(jump, Math.hypot(o.x - x, o.z - z)); prev.set(o, [o.x, o.z, u2]); } } return [n, jump]; })()""")
+    check('U-turns smooth', r[0] > 5 and r[1] < .15, r); pg.close()
+    b.close()
+print('\n' + ('all passed' if not fails else 'FAILED: ' + ', '.join(fails))); sys.exit(1 if fails else 0)

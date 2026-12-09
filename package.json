@@ -1,0 +1,14 @@
+{
+  "name": "cache-lan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cache Lăn: minigame 3D lăn và nuốt trên điện thoại (three.js)",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "python3 tools/build.py",
+    "test": "THREE_JS=node_modules/three/build/three.min.js python3 tools/build.py && python3 tests/smoke.py"
+  },
+  "devDependencies": {
+    "three": "0.128.0"
+  }
+}

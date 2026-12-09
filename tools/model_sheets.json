@@ -1,0 +1,5 @@
+[["models-small", "Đồ ăn, đồ lặt vặt, cây cối, thú cưng, người", ["cup","cupT","coffee","can","banhmi","cone","coin","duck","hydrant","bin","mailbox","lamp","tlight","phone","gift","stool","lantern","ball","bench","busStop","fountain","slide","flowerP","flowerY","bush","pine","pine2","tree","kumquat","cat","dog","personP","personB","personY"], 9],
+ ["models-bikes", "Xe máy, xe đạp, xích lô", ["bike","scooter","scooterR","scooterR2","scooterM","scooterMR","pkl","pklR","cruiser","cruiserR","cyclo","cycloR"], 6],
+ ["models-cars", "Ô tô và xe buýt", ["carR","carB","carW","carG","carK","carY","suvB","taxi","police","ambulance","van","pickup","minivan","icecream","ev","jeep","carSport","superY","superO","superG","muscle","convert","retro","limo","bus"], 7],
+ ["models-houses", "Nhà và quán xá", ["houseA","houseB","houseC","houseG","houseI","houseF","houseH","houseE","houseD","houseD2","houseD3","dorm","condo","shop","cafe","kiosk","cart","vending","tent","fruit"], 7],
+ ["models-landmarks", "Cao ốc, tháp và công trình đặc biệt", ["office","office2","office3","office4","office5","hotel","replica","water","primary","momo","walletM","pigM"], 6]]
