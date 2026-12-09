@@ -31,7 +31,7 @@ with sync_playwright() as p:
     m = ev(pg, 'B.rT * M_PER_R'); check('grows', m > 4, round(m, 1))
 
     # 3. time up -> bonus question -> results (a right answer adds 1 m)
-    ev(pg, 'readInput = () => [0, 0]; B.rT = B.r = 24.5 / M_PER_R; G.t = .05'); pg.wait_for_timeout(2800)
+    ev(pg, 'readInput = () => [0, 0]; rivals.forEach(r => { r.x += 80; r.think = 99; }); B.vx = B.vz = 0; B.rT = B.r = 24.5 / M_PER_R; G.t = .05'); pg.wait_for_timeout(2800)
     check('quiz shown', ev(pg, '!!document.querySelector(".quiz")'))
     pg.click('.quiz button[data-n="0"]'); pg.wait_for_timeout(400); pg.click('#qNext'); pg.wait_for_timeout(1200)
     r = ev(pg, '[document.querySelector(".rank .L").textContent, document.querySelector("#resM").textContent]')

@@ -126,7 +126,9 @@ Các thông số cân bằng chính nằm ở đầu `src/game.js`: `DUR` (thờ
 
 **Chơi ngay:** mở `index.html` bằng trình duyệt (cần mạng để tải three.js và font Lexend). Có thể đưa lên GitHub Pages như một trang tĩnh.
 
-**Đưa lên Render:** repo có sẵn `render.yaml`. Trên Render chọn **New → Blueprint**, trỏ tới repo này là xong. Render chỉ xuất bản file `index.html` thành một static site miễn phí, mỗi lần push lên `main` thì tự deploy lại. Nhớ chạy `python3 tools/build.py` và commit `index.html` sau khi sửa `src/`.
+**Đưa lên Render:** repo có sẵn `render.yaml`. Trên Render chọn **New → Blueprint**, trỏ tới repo này là xong. Render chỉ xuất bản `index.html` và ảnh xem trước `og.jpg` thành một static site miễn phí, mỗi lần push lên `main` thì tự deploy lại. Nhớ chạy `python3 tools/build.py` và commit `index.html` sau khi sửa `src/`.
+
+**Xem trước khi chia sẻ link:** trang có sẵn thẻ Open Graph và Twitter Card trỏ tới `https://cache-lan.onrender.com/`. Gửi link qua Messenger, Zalo, Slack hay Facebook sẽ hiện tiêu đề, mô tả và ảnh `assets/og.jpg` (1200 × 630). Nếu đổi tên miền, sửa các thẻ `og:` và `twitter:` trong `src/head.html`.
 
 **Build:** mã nguồn nằm ở `src/`. Lệnh build ghép chúng thành một file:
 
@@ -161,6 +163,7 @@ python3 tests/smoke.py
 python3 tools/shot_gameplay.py docs/media                          # ảnh màn hình điện thoại
 python3 tools/shot_map.py docs/media                               # toàn bộ bản đồ
 python3 tools/shot_models.py tools/model_sheets.json docs/media    # danh mục model
+LEXEND=Lexend.ttf python3 tools/shot_og.py assets/og.png          # ảnh xem trước link
 ```
 
 ## Giả lập tỉ lệ nhận quà
@@ -206,6 +209,7 @@ src/
   body.html             khung HTML: HUD, các bảng, nút
   game.js               toàn bộ game: model, thành phố, vật lý, AI, giao diện
 assets/brand.json       logo và hình nhận diện (ảnh base64), chèn vào lúc build
+assets/og.jpg           ảnh xem trước khi chia sẻ link (Open Graph)
 tools/
   build.py              ghép src/ thành index.html và build/test.html
   shot_*.py             chụp ảnh cho tài liệu
