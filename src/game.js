@@ -2021,6 +2021,7 @@ const TD_BAND = `<a class="tdband" href="https://techday.momo.vn/" target="_blan
 // small line icons for links and notes (they take the text colour)
 const MINI = {
   map: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  book: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   lock: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 const ICON = {
@@ -2204,9 +2205,10 @@ function explore() {
   Object.assign(EX, {x: sp.x, z: sp.z, d: sp.d, yaw: G.camYaw, gx: sp.x, gz: sp.z, gd: sp.d, gyaw: G.camYaw, fly: null, pts: new Map(), keys: new Set(), pick: null, pickT: 0});
   const ui = document.createElement('div'); ui.id = 'exUI';
   ui.innerHTML = `<button class="exBack" id="exBack">← Màn chính</button><div class="exHint">${DESK ? 'Kéo để di chuyển · lăn chuột để phóng to · chuột phải để xoay · nháy đúp để bay tới' : 'Kéo để di chuyển · chụm 2 ngón để phóng to, xoay · chạm 2 lần để bay tới'}</div>
-    <div class="exSpots">${exSpots().map((p, i) => `<button data-i="${i}">${p.n}</button>`).join('')}</div><div class="exTag" id="exTag" hidden></div>`;
+    <div class="exSpots">${exSpots().map((p, i) => `<button data-i="${i}">${p.n}</button>`).join('')}</div><div class="exTag" id="exTag" hidden></div>
+    <button class="exCollBtn" id="exCollBtn">${MINI.book}Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b></button><div class="exToast" id="exToast" hidden></div>`;
   document.body.appendChild(ui); EX.ui = ui; exEvStart();
-  $('#exBack').onclick = exitExplore;
+  $('#exBack').onclick = exitExplore; $('#exCollBtn').onclick = collOpen;
   ui.querySelectorAll('.exSpots button').forEach(b => b.onclick = () => { const p = exSpots()[+b.dataset.i]; exFly(p.x, p.z, p.d); });
   setTimeout(() => ui.classList.add('in'), 30); setTimeout(() => { const h = ui.querySelector('.exHint'); if (h) h.classList.add('gone'); }, 6000);   // the hint steps aside after a while
 }
@@ -2215,7 +2217,7 @@ function exitExplore() {
   if (TERR) TERR.receiveShadow = !LITE; sun.shadow.bias = -.0006; camera.near = .3; camera.far = 500; camera.updateProjectionMatrix();
   buildCity(); resetBalls(); title();                                                    // a fresh city for the next game
 }
-function exFly(x, z, d) { EX.fly = {x0: EX.gx, z0: EX.gz, d0: EX.gd, x1: x, z1: z, d1: Math.min(EX_DMAX, Math.max(EX_DMIN, d)), t: 0}; EX.pick = null; }
+function exFly(x, z, d, o = null) { EX.flyPick = o; EX.fly = {x0: EX.gx, z0: EX.gz, d0: EX.gd, x1: x, z1: z, d1: Math.min(EX_DMAX, Math.max(EX_DMIN, d)), t: 0}; EX.pick = null; }
 const exClamp = () => { EX.gx = Math.max(-EX_ROAM, Math.min(EX_ROAM, EX.gx)); EX.gz = Math.max(-EX_ROAM, Math.min(EX_ROAM, EX.gz)); EX.gd = Math.max(EX_DMIN, Math.min(EX_DMAX, EX.gd)); };
 const exGround = (sx, sy) => { _ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera); return _ray.ray.intersectPlane(_gp, _hit) ? [_hit.x, _hit.z] : null; };
 const exPlace = (x, z, d, yaw) => { const p = exPitch(d); camera.position.set(x + Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, z + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(x, 0, z); camera.updateMatrixWorld(); };
@@ -2229,7 +2231,7 @@ function exUpdate(dt) {
   if (mf || mr) { EX.gx += (fx * mf + rx * mr) * sp; EX.gz += (fz * mf + rz * mr) * sp; EX.fly = null; }
   if (k.has('q')) EX.gyaw -= dt * 1.4; if (k.has('e')) EX.gyaw += dt * 1.4;
   if (k.has('+') || k.has('=')) EX.gd *= 1 - dt * 1.2; if (k.has('-')) EX.gd *= 1 + dt * 1.2;
-  if (EX.fly) { const f = EX.fly; f.t = Math.min(1, f.t + dt / 1.2); const e = easeIO(f.t); EX.gx = f.x0 + (f.x1 - f.x0) * e; EX.gz = f.z0 + (f.z1 - f.z0) * e; EX.gd = f.d0 * Math.pow(f.d1 / f.d0, e); if (f.t >= 1) EX.fly = null; }
+  if (EX.fly) { const f = EX.fly; f.t = Math.min(1, f.t + dt / 1.2); const e = easeIO(f.t); EX.gx = f.x0 + (f.x1 - f.x0) * e; EX.gz = f.z0 + (f.z1 - f.z0) * e; EX.gd = f.d0 * Math.pow(f.d1 / f.d0, e); if (f.t >= 1) { EX.fly = null; if (EX.flyPick && EX.flyPick.alive) exShowTag(EX.flyPick, false); EX.flyPick = null; } }
   exClamp();
   const a = Math.min(1, dt * 12); EX.x += (EX.gx - EX.x) * a; EX.z += (EX.gz - EX.z) * a; EX.d += (EX.gd - EX.d) * a; EX.yaw += (EX.gyaw - EX.yaw) * a;
   exPlace(EX.x, EX.z, EX.d, EX.yaw);
@@ -2279,8 +2281,12 @@ function exPickAt(sx, sy) {
   forNear(g[0], g[1], R, test);
   for (const o of city.movers) if (Math.abs(o.x - g[0]) < R && Math.abs(o.z - g[1]) < R) test(o);   // cars and walkers move about and are not in the grid
   const tag = $('#exTag'); if (!best || !tag) { EX.pick = null; return; }
+  exShowTag(best, true);
+}
+function exShowTag(best, talk) {
+  const tag = $('#exTag'); if (!tag) return;
   const l = best.k.label, st = !COLL_ALL.includes(l) || best.k.landmark ? '<small class="lm">Công trình đặc biệt</small>' : coll.has(l) ? '<small class="ok">✓ Đã có trong bộ sưu tập</small>' : '<small>Chưa có trong bộ sưu tập</small>';
-  const lines = SAY[best.k.id] || SAY_CAT[best.k.cat], fresh = lines && lines.filter(t => t !== EX.said), say = fresh && fresh.length && Math.random() < .7 ? pick(fresh) : null;
+  const lines = talk && (SAY[best.k.id] || SAY_CAT[best.k.cat]), fresh = lines && lines.filter(t => t !== EX.said), say = fresh && fresh.length && Math.random() < .7 ? pick(fresh) : null;
   tag.className = 'exTag' + (say ? ' talk' : ''); tag.innerHTML = `${say ? '<q></q>' : ''}<b></b>${st}`; tag.querySelector('b').textContent = l; if (say) { tag.querySelector('q').textContent = say; EX.said = say; }
   EX.pick = best; EX.pickT = say ? 4.5 : 3.5; buzz(8); tone(990, .05, 'triangle', .05); if (say) setTimeout(() => tone(1320, .05, 'triangle', .04), 70);
 }
@@ -2500,6 +2506,70 @@ function exEvents(dt) {
   EXE.next -= dt; if (EXE.next > 0) return;
   EXE.next = exShuf([exJamBegin, exSirenBegin, exChicksBegin, exChaseBegin, exMobBegin, exIceBegin]).some(f => f()) ? 0 : rnd(4, 7);
 }
+// ---- the collection browser (explore only): every kind of thing there is to swallow, grouped, with what you already have.
+// Little 3D thumbnails are drawn once, a few per frame, into an offscreen target; tap one to fly to the nearest of it in town
+const CAT_NAME = c => c.charAt(0).toUpperCase() + c.slice(1);
+function collGroups() {
+  const by = new Map(), seen = new Set();
+  for (const k of KIND_LIST) { if (seen.has(k.label) || !COLL_ALL.includes(k.label)) continue; seen.add(k.label); (by.get(k.cat) || by.set(k.cat, []).get(k.cat)).push(k); }
+  const vol = k => k.s * k.s * k.h;
+  return [...by].map(([cat, items]) => ({cat, items: items.sort((a, b) => vol(a) - vol(b))}))
+    .sort((a, b) => a.items.reduce((t, k) => t + vol(k), 0) / a.items.length - b.items.reduce((t, k) => t + vol(k), 0) / b.items.length);
+}
+const THUMB = {cache: new Map(), queue: [], raf: 0}, TH = 112;
+function thumbInit() {
+  if (THUMB.rt) return; const T = THUMB;
+  T.rt = new THREE.WebGLRenderTarget(TH, TH); T.rt.texture.encoding = THREE.sRGBEncoding; T.px = new Uint8Array(TH * TH * 4);
+  T.scene = new THREE.Scene(); T.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a8fae, .95)); const d = new THREE.DirectionalLight(0xffffff, .85); d.position.set(-3, 5, 4); T.scene.add(d);
+  T.cam = new THREE.PerspectiveCamera(28, 1, .01, 200); T.mesh = new THREE.Mesh(KIND_LIST[0].geo, MAT); T.scene.add(T.mesh); T.cc = new THREE.Color();
+}
+function thumbDraw(k) {
+  const T = THUMB; if (T.cache.has(k.label)) return T.cache.get(k.label);
+  thumbInit(); const g = k.geo; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere, r = Math.max(.02, bs.radius);
+  T.mesh.geometry = g; const dist = r / Math.sin(14 * Math.PI / 180), a = .75, el = .5;   // three-quarter view from a little above
+  T.cam.position.set(bs.center.x + Math.cos(el) * Math.cos(a) * dist, bs.center.y + Math.sin(el) * dist, bs.center.z + Math.cos(el) * Math.sin(a) * dist); T.cam.near = dist * .2; T.cam.far = dist * 3; T.cam.updateProjectionMatrix(); T.cam.lookAt(bs.center);
+  renderer.getClearColor(T.cc); const ca = renderer.getClearAlpha(), sh = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
+  renderer.setRenderTarget(T.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(T.scene, T.cam); renderer.readRenderTargetPixels(T.rt, 0, 0, TH, TH, T.px);
+  renderer.setRenderTarget(null); renderer.setClearColor(T.cc, ca); renderer.shadowMap.enabled = sh;
+  const img = new ImageData(TH, TH); for (let y = 0; y < TH; y++) img.data.set(T.px.subarray((TH - 1 - y) * TH * 4, (TH - y) * TH * 4), y * TH * 4);   // the target is upside down
+  T.cache.set(k.label, img); return img;
+}
+function thumbPump() {
+  THUMB.raf = 0; const t0 = performance.now();
+  while (THUMB.queue.length && performance.now() - t0 < 10) {
+    let i = THUMB.queue.findIndex(([, cv]) => cv._vis); if (i < 0) i = 0;          // what is on screen first
+    const [k, cv] = THUMB.queue.splice(i, 1)[0]; if (cv.isConnected) cv.getContext('2d').putImageData(thumbDraw(k), 0, 0); }
+  if (THUMB.queue.length) THUMB.raf = requestAnimationFrame(thumbPump);
+}
+function collOpen() {
+  if (!EX.on || EX.sheet) return; EX.keys.clear();
+  const gs = collGroups(), n = coll.size, all = COLL_ALL.length, sh = document.createElement('div'); sh.className = 'exColl'; sh.id = 'exColl';
+  sh.innerHTML = `<div class="ecCard" role="dialog" aria-label="Bộ sưu tập"><div class="ecHead"><div><b>Bộ sưu tập</b><small>Đã nuốt <b>${n}</b>/${all} món trong game chính</small></div><button class="ecX" id="ecX" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div class="ecBar"><i style="width:${(n / all * 100).toFixed(1)}%"></i></div>
+    <div class="ecFilter"><button class="on" data-f="all">Tất cả</button><button data-f="have">Đã có · ${n}</button><button data-f="miss">Chưa có · ${all - n}</button></div>
+    <div class="ecBody">${gs.map((g, gi) => `<section><h3>${CAT_NAME(g.cat)}<span>${g.items.filter(k => coll.has(k.label)).length}/${g.items.length}</span></h3><div class="ecGrid">${g.items.map((k, i) =>
+      `<button class="ecIt ${coll.has(k.label) ? 'have' : 'miss'}" data-g="${gi}" data-i="${i}"><canvas width="${TH}" height="${TH}"></canvas><span></span></button>`).join('')}</div></section>`).join('')}</div>
+    <p class="ecFoot">Chạm vào một món để bay tới chỗ gần nhất có món đó</p></div>`;
+  sh.querySelectorAll('.ecIt').forEach(b => { const k = gs[+b.dataset.g].items[+b.dataset.i]; b.querySelector('span').textContent = k.label; b.title = k.label;
+    THUMB.queue.push([k, b.querySelector('canvas')]); b.onclick = () => collGo(k); });
+  sh.querySelectorAll('.ecFilter button').forEach(b => b.onclick = () => {
+    sh.querySelectorAll('.ecFilter button').forEach(x => x.classList.toggle('on', x === b)); const f = b.dataset.f;
+    sh.querySelectorAll('.ecIt').forEach(it => { it.hidden = f !== 'all' && !it.classList.contains(f); });
+    sh.querySelectorAll('section').forEach(sc => { sc.hidden = !sc.querySelector('.ecIt:not([hidden])'); });
+  });
+  sh.onclick = e => { if (e.target === sh) collClose(); };
+  EX.ui.appendChild(sh); EX.sheet = sh; $('#ecX').onclick = collClose;
+  if (window.IntersectionObserver) { const io = new IntersectionObserver(es => es.forEach(e => { e.target._vis = e.isIntersecting; }), {root: sh.querySelector('.ecBody'), rootMargin: '120px 0px'}); sh.querySelectorAll('canvas').forEach(c => io.observe(c)); sh._io = io; } EX.ui.classList.add('sheet');
+  requestAnimationFrame(() => sh.classList.add('in')); if (!THUMB.raf) THUMB.raf = requestAnimationFrame(thumbPump); tone(880, .05, 'triangle', .04);
+}
+function collClose() { const sh = EX.sheet; if (!sh) return; EX.sheet = null; sh._io && sh._io.disconnect(); THUMB.queue.length = 0; EX.ui && EX.ui.classList.remove('sheet'); sh.classList.remove('in'); setTimeout(() => sh.remove(), 220); }
+function collGo(k) {
+  let best = null, bd = 1e9; const cx = EX.gx, cz = EX.gz;
+  for (const o of city.objs) if (o.alive && o.k.label === k.label) { const d = Math.hypot(o.x - cx, o.z - cz); if (d < bd) { bd = d; best = o; } }
+  const toast = $('#exToast');
+  if (!best) { if (toast) { toast.textContent = `Thành phố này hiện không có ${k.label.toLowerCase()}`; toast.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { toast.hidden = true; }, 2200); } return; }
+  collClose(); EX.pick = null; const h = best.k.h * best.sc; exFly(best.x, best.z, Math.max(EX_DMIN + 1, Math.min(70, 7 + h * 5)), best);
+}
 { // input, only while exploring
   const cv = canvas; let tapAt = 0, tapX = 0, tapY = 0;
   const two = () => { const v = [...EX.pts.values()]; return v.length >= 2 ? {mx: (v[0].x + v[1].x) / 2, my: (v[0].y + v[1].y) / 2, d: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y), a: Math.atan2(v[1].y - v[0].y, v[1].x - v[0].x)} : null; };
@@ -2519,7 +2589,7 @@ function exEvents(dt) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { if (!EX.on) return; e.preventDefault(); EX.gd *= Math.exp(e.deltaY * .0012); EX.fly = null; }, {passive: false});
   cv.addEventListener('contextmenu', e => { if (EX.on) e.preventDefault(); });
-  addEventListener('keydown', e => { if (!EX.on) return; const k = e.key.toLowerCase(); if (k === 'escape') { exitExplore(); return; } EX.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); });
+  addEventListener('keydown', e => { if (!EX.on) return; const k = e.key.toLowerCase(); if (k === 'escape') { if (EX.sheet) collClose(); else exitExplore(); return; } if (EX.sheet) return; EX.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { if (EX.on) EX.keys.delete(e.key.toLowerCase()); });
   addEventListener('blur', () => EX.keys && EX.keys.clear && EX.keys.clear());
 }
