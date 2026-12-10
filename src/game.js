@@ -1554,10 +1554,10 @@ function callout(text, tone = '', force = false) {
 }
 const COMBO_WORDS = {10: ['Tuyệt!', ''], 50: ['Đỉnh cao!', 'gold'], 100: ['Không thể cản!', 'gold'], 200: ['Huyền thoại!', 'gold'], 300: ['Vô đối!', 'gold']};
 // the collection: every kind of thing you have ever swallowed, kept on this device. New ones get a little badge
-const COLL_ALL = [...new Set(KIND_LIST.map(k => k.label))];
-const coll = new Set(store.get('coll', []).filter(l => COLL_ALL.includes(l))); let collNew = 0, collSaveT = 0, collShowAt = 0;
+const COLL_ALL = [...new Set(KIND_LIST.map(k => k.label))], COLL_SET = new Set(COLL_ALL);
+const coll = new Set(store.get('coll', []).filter(l => COLL_SET.has(l))); let collNew = 0, collSaveT = 0, collShowAt = 0;
 function collect(label) {
-  if (coll.has(label)) return; coll.add(label); collNew++;
+  if (coll.has(label) || !COLL_SET.has(label)) return;   // only things in the catalogue (a swallowed rival Cache is not one) coll.add(label); collNew++;
   clearTimeout(collSaveT); collSaveT = setTimeout(() => store.set('coll', [...coll]), 400);
   const now = performance.now(); if (now - collShowAt < 1100) return; collShowAt = now;
   const el = $('#newBadge'); el.querySelector('b').textContent = label; el.querySelector('i').textContent = `${coll.size}/${COLL_ALL.length}`;
