@@ -59,6 +59,15 @@ with sync_playwright() as p:
     pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_timeout(3000)
     check('lite mode', ev(pg, 'LITE') and ev(pg, 'G.mode') == 'play' and not errs); pg.close()
 
+    # 7a. explore mode: locked until a game is finished; free camera; leaving it gives back a normal game
+    pg, errs = page(); r0 = ev(pg, "[!!document.querySelector('#toExplore.locked'), store.get('explore', false)]")
+    ev(pg, "store.set('explore', true); title()"); pg.wait_for_timeout(400); pg.click('#toExplore'); pg.wait_for_timeout(1200)
+    r1 = ev(pg, "[G.mode, B.ballG.visible, rivals.every(r => !r.ballG.visible), !!document.querySelector('#exUI')]")
+    ev(pg, "EX.gd = 999"); pg.wait_for_timeout(1500); r2 = ev(pg, "EX.d <= EX_DMAX")
+    pg.click('#exBack'); pg.wait_for_timeout(1200); pg.click('#start'); pg.wait_for_timeout(3300)
+    r3 = ev(pg, "[G.mode, B.ballG.visible, rivals.every(r => r.ballG.visible), camera.near, !document.querySelector('#exUI')]")
+    check('explore mode', r0 == [True, False] and r1 == ['explore', False, True, True] and r2 and r3 == ['play', True, True, .3, True] and not errs, (r0, r1, r2, r3)); pg.close()
+
     # 7. traffic: cars at dead ends make a smooth U-turn (no jumps from one frame to the next)
     pg, errs = page()
     r = ev(pg, """(() => { let n = 0, jump = 0; const prev = new Map(); city.cars.forEach(o => prev.set(o, [o.x, o.z, o.mov.from === o.mov.to]));

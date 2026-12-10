@@ -40,6 +40,17 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 - **Toàn cảnh cuối ván:** trả lời xong câu hỏi thưởng, camera kéo lên cao theo một đường cong và xoay nhẹ cho tới khi thấy cả thành phố. Trong lúc đó, đường bạn đã lăn được vẽ dần thành một vệt hồng trên mặt đất (càng to thì vệt càng rộng), một cột sáng đánh dấu chỗ bạn dừng. Màn kết quả hiện ra trong khi camera vẫn xoay chậm phía sau. Camera không lùi xa tới mức lộ rìa thế giới. Chạm màn hình để bỏ qua; bị nuốt thì không có cảnh này.
 - **Câu hỏi thưởng:** hết giờ có 1 câu hỏi trắc nghiệm về kỹ thuật (cache, replication, sharding, load balancing, BFS, phân khúc khách hàng...). Trả lời đúng được +1 m. Bị nuốt thì không có câu hỏi.
 
+### Chế độ khám phá thành phố
+
+Chơi hết một ván 60 giây (không bị nuốt) là mở khoá vĩnh viễn trên máy đó. Link "Khám phá thành phố" (biểu tượng bản đồ) nằm trên nút Giới thiệu ở màn chính; khi chưa mở khoá thì hiện mờ có ổ khoá.
+
+- Không có quả bóng, đồng hồ hay điểm, không ảnh hưởng quà. Các Cache đối thủ được ẩn; xe, người và thú vẫn đi lại như thường.
+- **Điện thoại:** kéo 1 ngón để di chuyển, chụm/mở 2 ngón để phóng to, xoay 2 ngón để xoay, chạm 2 lần để bay tới chỗ đó. **Máy tính:** kéo chuột hoặc `WASD`/mũi tên, lăn chuột để phóng to, chuột phải hoặc `Q`/`E` để xoay, nháy đúp để bay tới, `Esc` để thoát.
+- Camera nghiêng thấp khi ở gần (thấy cả người đi bộ) và nhìn từ trên cao khi ở xa; không bao giờ lùi tới mức lộ rìa thế giới.
+- Thanh "Đi tới" bay nhanh tới Quảng trường MoMo, Tháp Primary, Heo đất, Ví MoMo, Hồ nước, Ruộng bậc thang.
+- **Chạm vào một đồ vật** để xem tên và biết nó đã có trong bộ sưu tập (từ các ván chơi thật) hay chưa.
+- Thoát ra màn chính thì thành phố được dựng lại, ván chơi tiếp theo y như bình thường.
+
 ## Các Cache đối thủ
 
 Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho biết quan hệ với bạn: **ĂN ĐƯỢC** (nó nhỏ hơn bạn), **NÉ!** (nó cắn được bạn), **CHẠY!** (nó nuốt được bạn).
