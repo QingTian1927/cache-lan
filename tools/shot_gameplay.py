@@ -21,6 +21,6 @@ with sync_playwright() as p:
     pg.evaluate("__ev('startFever(); B.dashCd = 1.2')"); pg.wait_for_timeout(1000); pg.screenshot(path=f'{OUT}/screen-fever.png')
     pg.evaluate("__ev('endFever(); B.rT = 26.4 / M_PER_R; B.r = B.rT; G.t = .05')"); pg.wait_for_timeout(2700)
     pg.screenshot(path=f'{OUT}/screen-quiz.png')
-    pg.click('.quiz button[data-n="0"]'); pg.wait_for_timeout(600); pg.click('#qNext'); pg.wait_for_timeout(1600)
+    pg.click('.quiz button[data-n="0"]'); pg.wait_for_timeout(600); pg.click('#qNext'); pg.wait_for_timeout(700); pg.mouse.click(200, 150); pg.wait_for_selector('.rank .L', timeout=15000); pg.wait_for_timeout(1600)
     pg.screenshot(path=f'{OUT}/screen-results.png')
     print(errs); b.close()

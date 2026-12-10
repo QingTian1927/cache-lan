@@ -37,6 +37,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 - **Thành phố mọc lại:** từ 10 m trở lên, những thứ đã bị nuốt (bởi bạn hay đối thủ) lần lượt mọc lại, luôn ở ngoài tầm nhìn và cách xa bạn, ưu tiên những món to nhất mà bạn vẫn nuốt được. Càng to thì mọc càng nhanh (khoảng 1,5 món/giây ở 10 m, khoảng 7 món/giây từ 28 m), nên cuối game vẫn còn thứ để ăn. Công trình đặc biệt không mọc lại.
 - **Bộ sưu tập:** mỗi loại đồ vật nuốt được lần đầu sẽ được ghi vào bộ sưu tập (120 món), lưu qua các ván.
 - **Hướng dẫn:** lần chơi đầu tiên có hướng dẫn ngắn về cách di chuyển, có thể bỏ qua.
+- **Toàn cảnh cuối ván:** trả lời xong câu hỏi thưởng, camera kéo lên cao theo một đường cong và xoay nhẹ cho tới khi thấy cả thành phố. Trong lúc đó, đường bạn đã lăn được vẽ dần thành một vệt hồng trên mặt đất (càng to thì vệt càng rộng), một cột sáng đánh dấu chỗ bạn dừng. Màn kết quả hiện ra trong khi camera vẫn xoay chậm phía sau. Camera không lùi xa tới mức lộ rìa thế giới. Chạm màn hình để bỏ qua; bị nuốt thì không có cảnh này.
 - **Câu hỏi thưởng:** hết giờ có 1 câu hỏi trắc nghiệm về kỹ thuật (cache, replication, sharding, load balancing, BFS, phân khúc khách hàng...). Trả lời đúng được +1 m. Bị nuốt thì không có câu hỏi.
 
 ## Các Cache đối thủ

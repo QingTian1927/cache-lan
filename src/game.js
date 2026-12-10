@@ -971,7 +971,7 @@ function landAt(x, z) {
   const hE = lk < 1 ? -.2 - 1.4 * smooth(1 - lk, 0, .12) : .35 * smooth(dd, 0, 4) + smooth(lk, 1.3, 3) * (smooth(dd, 45, 85) * (18 + 10 * n) + Math.max(0, n2) * 2);
   return {h: (hN * wN + hS * wS + hE * wE + hW * wW) / tot, w: [wN / tot, wS / tot, wE / tot, wW / tot], dd, n, n2, lk};
 }
-const sceneryParts = [];
+const sceneryParts = []; let TERR = null;   // the countryside mesh (its self-shadowing is switched off for the far end shot)
 function makeScenery() {
   const grp = new THREE.Group(), R = IN + (LITE ? 95 : 150), cell = LITE ? 6 : 3.6, seg = Math.ceil(R * 2 / cell), c0 = -R;
   // height grid
@@ -997,7 +997,7 @@ function makeScenery() {
     face(x0, z0, x0, z1, x1, z0, h00, h01, h10); face(x1, z0, x0, z1, x1, z1, h10, h01, h11);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  { const terr = new THREE.Mesh(g, LITE ? MAT : GROUND_MAT); terr.receiveShadow = !LITE; grp.add(terr); }
+  { const terr = new THREE.Mesh(g, LITE ? MAT : GROUND_MAT); terr.receiveShadow = !LITE; grp.add(terr); TERR = terr; }
   // the lake's surface and a far ground plane under everything
   const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshLambertMaterial({color: lin('#7cc3e8')}));
   water.rotation.x = -Math.PI / 2; water.scale.set(LAKE.a * 1.5, LAKE.b * 1.5, 1); water.position.set(LAKE.x, -.35, 0); grp.add(water);
@@ -1168,6 +1168,7 @@ const sfx = {
   chomp() { tone(220, .3, 'square', .08, .4); [880, 1175].forEach((f, k) => tone(f, .15, 'triangle', .1, 1.02, .12 + k * .08)); },
   ouch() { tone(420, .25, 'sawtooth', .07, .35); },
   // a real bite: jaws snap, a crunch, a low thud
+  whoosh() { noise(1.1, .1, 500, 'lowpass'); noise(.8, .05, 1400, 'bandpass', .15); tone(196, .9, 'sine', .05, .6, .1); },
   bite() { tone(760, .05, 'square', .07, .45); noise(.14, .32, 1800, 'bandpass', .02); tone(120, .22, 'sine', .3, .45, .02); tone(420, .22, 'sawtooth', .05, .4, .09); },
   // a nip (they only grab some of your stuff): a lighter snap and a rustle
   nip() { tone(900, .04, 'square', .05, .5); noise(.09, .18, 2600, 'bandpass', .02); tone(240, .12, 'sine', .14, .6, .02); },
@@ -1713,6 +1714,10 @@ function ballsMeet() {
 }
 
 /* ---------------- the frame ---------------- */
+function trackPath(dt) {   // where the ball rolled, for the trail drawn at the end
+  G.pathT = (G.pathT || 0) + dt; if (G.pathT < .12) return; G.pathT = 0;
+  const p = G.path || (G.path = []), l = p[p.length - 1]; if (!l || Math.hypot(B.x - l[0], B.z - l[1]) > .3) p.push([B.x, B.z, B.r]);
+}
 function update(dt) {
   G.clock += dt; G.frame = (G.frame || 0) + 1;
   if (G.mode === 'play' && G.tut) tutTick();
@@ -1756,7 +1761,7 @@ function update(dt) {
   if (B.fever > 0) { B.fever -= dt; const p = .35 + .25 * Math.sin(G.clock * 14); B.mat.emissive.setRGB(p, p * .45, p * .7); if (B.fever <= 0) endFever(); }
   B.dashCd = Math.max(0, B.dashCd - dt);
   city.debris = city.debris.filter(d => !d.dead); settleFloaters(dt); updateFx(dt);
-  moveCity(dt); if (playing) regrow(dt); popIn(dt);
+  moveCity(dt); if (playing) { regrow(dt); trackPath(dt); } popIn(dt);
   B.lastDrop += dt;
   G.shake = Math.max(0, G.shake - dt); G.punch = Math.max(0, G.punch - dt);
 }
@@ -1843,6 +1848,7 @@ function moveCity(dt) {
   }
 }
 function updateCamera(dt, snap) {
+  if (G.cine) { cineCamera(dt); return; }
   const target = camDist() * (G.mode === 'end' ? 1.35 : 1) * (1 - G.punch * .35);
   G.camD += (target - G.camD) * (snap ? 1 : Math.min(1, dt * (G.punch > 0 ? 8 : 2.2)));
   if (G.mode === 'title') G.camYaw += dt * .12;
@@ -2007,7 +2013,7 @@ function about(back) {
 function startGame() {
   endTutorial();
   ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true);
-  G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
+  G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.path = []; G.pathT = 0; endCineCleanup(); G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
   const c = $('#count'); c.hidden = false; let n = 3;
   const tick = () => {
     if (G.mode !== 'count') { c.hidden = true; return; }
@@ -2072,6 +2078,65 @@ function endGame() {
   else toast('HẾT GIỜ', 'Cache của bạn dài ' + fmtM(B.rT), 'lvl');
   setTimeout(G.dead ? results : quiz, G.dead ? 1900 : 1500);
 }
+/* the end shot: after the bonus question the camera pulls up and away from the ball in one long eased arc, turning a
+   little, until the whole city is in view; the path you rolled is drawn on the ground as it goes, a beam marks where
+   you ended up, then the results slide in while the camera keeps circling slowly behind them. Tap to skip. */
+const CINE_HOLD = .3, CINE_FLY = 2.3, CINE_LOOK = 1.1, easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function cityShot() {
+  closePanel(); if (CALM) { results(); return; }
+  const look0 = new THREE.Vector3(B.x, B.r * .6, B.z), d0 = camera.position.distanceTo(look0), yaw0 = G.camYaw;
+  // the final framing: back off until the whole city (and you) fits on this screen, phone or laptop
+  // ...but never so far that the edge of the countryside shows: every screen corner must still look down onto the land
+  const yaw1 = yaw0 + .62, p1 = 1.15, cam = camera.clone(), pts3 = [[-H, -H], [H, -H], [H, H], [-H, H], [B.x, B.z]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const LAND = (LITE ? 95 : 150) + H * .55, ray = new THREE.Raycaster(), corner = new THREE.Vector2(), hit = new THREE.Vector3(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const place = d => { cam.position.set(Math.sin(yaw1) * Math.cos(p1) * d, Math.sin(p1) * d, Math.cos(yaw1) * Math.cos(p1) * d); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); };
+  const fits = () => pts3.every(v => { const q = v.clone().project(cam); return Math.abs(q.x) < .9 && Math.abs(q.y) < .86; });
+  const hidden = () => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([x, y]) => { ray.setFromCamera(corner.set(x, y), cam); return ray.ray.intersectPlane(ground, hit) && Math.max(Math.abs(hit.x), Math.abs(hit.z)) < LAND; });
+  let d1 = 90; for (; d1 < 420; d1 += 5) { place(d1); if (fits()) break; }
+  while (d1 > 70) { place(d1); if (hidden()) break; d1 -= 5; }
+  G.cine = {t: 0, look0, d0, yaw0, yaw1, p0: .9, p1, d1, done: false, orbit: 0};
+  document.body.classList.add('cine'); sfx.whoosh();
+  if (TERR) TERR.receiveShadow = false; sun.shadow.bias = -.0015;
+  // the trail: a flat pink ribbon, as wide as the ball was at each point, revealed from the start as the camera rises
+  const pts = (G.path || []).concat([[B.x, B.z, B.r]]);
+  if (pts.length > 1) {
+    const pos = [], idx = [];
+    pts.forEach(([x, z, r], i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const w = .35 + r * .3; pos.push(x - tz * w, .09, z + tx * w, x + tz * w, .09, z - tx * w); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.setDrawRange(0, 0);
+    const trail = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: lin('#f95396'), transparent: true, opacity: .85, depthWrite: false, side: THREE.DoubleSide, fog: false, polygonOffset: true, polygonOffsetFactor: -2}));
+    trail.renderOrder = 2; scene.add(trail); G.cine.trail = trail; G.cine.nIdx = idx.length;
+    const dot = new THREE.Mesh(new THREE.CircleGeometry(.6 + pts[0][2] * .4, 20), new THREE.MeshBasicMaterial({color: 0xffffff, fog: false, depthWrite: false})); dot.rotation.x = -Math.PI / 2; dot.position.set(pts[0][0], .1, pts[0][1]); dot.renderOrder = 3; scene.add(dot); G.cine.dot = dot;
+  }
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5 + B.r * .25, .5 + B.r * .25, 1, 16, 1, true), new THREE.MeshBasicMaterial({color: lin('#f95396'), transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide}));
+  beam.position.set(B.x, 0, B.z); scene.add(beam); G.cine.beam = beam;
+  const tag = document.createElement('div'); tag.className = 'cineTag'; tag.textContent = 'Bạn · ' + fmtM(B.rT); document.body.appendChild(tag); G.cine.tag = tag;
+  G.cine.skip = e => { if (G.cine && !G.cine.done) { e.preventDefault(); G.cine.t = Math.max(G.cine.t, CINE_HOLD + CINE_FLY + CINE_LOOK); } };
+  addEventListener('pointerdown', G.cine.skip, {capture: true});
+}
+function cineCamera(dt) {
+  const c = G.cine; c.t += dt; const k = easeIO(Math.min(1, Math.max(0, (c.t - CINE_HOLD) / CINE_FLY)));
+  const lx = c.look0.x * (1 - k), ly = c.look0.y * (1 - k), lz = c.look0.z * (1 - k);           // look from the ball towards the middle of the city
+  const d = c.d0 * Math.pow(c.d1 / c.d0, k), yaw = c.yaw0 + (c.yaw1 - c.yaw0) * k + c.orbit, pitch = c.p0 + (c.p1 - c.p0) * k;
+  camera.position.set(lx + Math.sin(yaw) * Math.cos(pitch) * d, ly + Math.sin(pitch) * d, lz + Math.cos(yaw) * Math.cos(pitch) * d); camera.lookAt(lx, ly, lz);
+  // far away, the flat layers of the ground (plots, roads, kerbs) sit too close in depth and start to flicker: push the near plane out with the camera
+  { const near = Math.max(.3, d * .25), far = Math.max(500, d * 2 + 120); if (Math.abs(camera.near - near) > .01 || camera.far !== far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); } }
+  scene.fog.near = d * 1.3; scene.fog.far = d * 3 + 160;
+  sun.position.set(lx - 10 - d * .3, 30 + d * .5, lz + 7 + d * .2); sun.target.position.set(lx, 0, lz);
+  const sz = Math.min(H + 8, Math.max(14, d * .55)), sc = sun.shadow.camera; if (Math.abs(sc.right - sz) > sz * .05) { sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 120 + d * 2; sc.updateProjectionMatrix(); sun.shadow.normalBias = .02 + sz * .0015; }
+  if (c.trail) c.trail.geometry.setDrawRange(0, Math.floor(c.nIdx * Math.min(1, k * 1.15) / 3) * 3);
+  const bh = 6 + 34 * k; c.beam.scale.y = bh; c.beam.position.y = bh / 2; c.beam.material.opacity = .32 * Math.min(1, k * 2);
+  let [x, y] = screenOf(B.x, bh * .85, B.z); x = Math.min(innerWidth - 70, Math.max(70, x)); y = Math.max(60, y); c.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; c.tag.style.opacity = Math.min(1, k * 2.5);
+  if (c.t >= CINE_HOLD + CINE_FLY) c.orbit += dt * .035;   // a moment to take in the whole city, already turning slowly
+  if (!c.done && c.t >= CINE_HOLD + CINE_FLY + CINE_LOOK) { c.done = true; removeEventListener('pointerdown', c.skip, {capture: true}); sfx.level(); results(); }
+}
+function endCineCleanup() {
+  const c = G.cine; if (!c) return; G.cine = null; document.body.classList.remove('cine');
+  for (const m of [c.trail, c.dot, c.beam]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  c.tag && c.tag.remove(); removeEventListener('pointerdown', c.skip, {capture: true}); camera.near = .3; camera.far = 500; camera.updateProjectionMatrix();
+  if (TERR) TERR.receiveShadow = !LITE; sun.shadow.bias = -.0006;
+}
+
 /* bonus question at the end: general tech knowledge, one per game, never the same one twice in a row */
 const QUIZ = [
   {q: 'Dữ liệu cần tìm đã có sẵn trong cache nên được trả về ngay. Trường hợp này gọi là gì?', o: ['Cache hit', 'Cache miss', 'Timeout'], why: 'Tìm thấy sẵn trong cache là cache hit: nhanh và không phải hỏi tới nguồn gốc.'},
@@ -2107,7 +2172,7 @@ function quiz() {
   panel(`<div class="kicker">CÂU HỎI THƯỞNG · ĐÚNG +${QUIZ_M} M</div><h2 class="qh">${Q.q}</h2>
     <div class="quiz">${order.map(n => `<button data-n="${n}"><span>${Q.o[n]}</span></button>`).join('')}</div>
     <p id="why" class="why"></p><button class="go" id="qNext" hidden>Xem kết quả</button><button class="linkbtn" id="qSkip">Bỏ qua, xem kết quả</button>`);
-  $('#qSkip').onclick = () => results();
+  $('#qSkip').onclick = () => cityShot();
   document.querySelectorAll('.quiz button').forEach(b => b.onclick = () => {
     const ok = +b.dataset.n === 0; $('#qSkip').hidden = true; b.classList.add('picked');
     document.querySelectorAll('.quiz button').forEach(x => {
@@ -2117,7 +2182,7 @@ function quiz() {
     });
     if (ok) { G.quizM = QUIZ_M; sfx.level(); buzz(30); } else { b.classList.add('no'); b.insertAdjacentHTML('beforeend', '<i class="mk">✕</i>'); buzz([20, 30, 20]); }
     $('#why').innerHTML = `<b class="${ok ? 'okc' : 'noc'}">${ok ? `Chính xác! +${QUIZ_M} m.` : 'Chưa đúng.'}</b> ${Q.why}`;
-    const nx = $('#qNext'); nx.hidden = false; nx.onclick = () => results();
+    const nx = $('#qNext'); nx.hidden = false; nx.onclick = () => cityShot();
   });
 }
 const rankOf = m => m >= RANK.S ? 'S' : m >= RANK.A ? 'A' : m >= RANK.B ? 'B' : 'C';
@@ -2163,7 +2228,7 @@ function results() {
     <div class="coll">Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b> món${collNew ? ` · <b>+${collNew} mới</b> ván này` : ''}</div>
     ${cats.length ? `<div class="ate">${cats.map(([c, n]) => `<span>${n} ${c}</span>`).join('')}</div>` : ''}
     <button class="go" id="again">Lăn lại</button><button class="go alt" id="home">Màn chính</button>${TD_BAND}`);
-  $('#again').onclick = startGame; $('#home').onclick = () => { buildCity(); resetBalls(); title(); };
+  $('#again').onclick = startGame; $('#home').onclick = () => { endCineCleanup(); buildCity(); resetBalls(); title(); };
   wireGift();
   // the size counts up from zero, then the rank letter slams down
   { const el = $('#resM'), t0 = performance.now(), D = CALM ? 1 : 750; const stepN = () => { const k = Math.min(1, (performance.now() - t0) / D), v = m * (1 - Math.pow(1 - k, 3)); if (!el.isConnected) return; el.textContent = fmtBig(Math.round(v * 10) / 10) + ' m'; if (k < 1) { requestAnimationFrame(stepN); if (Math.random() < .3) tone(600 + 900 * k, .03, 'square', .02, 1); } else { tone(880, .12, 'triangle', .1, 1.5); } }; requestAnimationFrame(stepN); }
