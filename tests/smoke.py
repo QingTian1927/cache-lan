@@ -21,7 +21,7 @@ with sync_playwright() as p:
     ev = lambda pg, s: pg.evaluate('s => __ev(s)', s)
 
     # 1. the city builds and a game starts
-    pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)
+    pg, errs = page(); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     r = ev(pg, '[city.objs.length, city.movers.length, G.mode]')
     check('start', r[0] > 1000 and r[1] > 100 and r[2] == 'play' and not errs, r)
 
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     check('quiz bonus -> rank A', r[0] == 'A' and 25.5 <= r[1] < 30 and '+1 m' in r[2], r); pg.close()
 
     # 4. swallowed by Cache Lá -> rank D, no question
-    pg, errs = page(); pg.click('#start'); pg.wait_for_timeout(3200)
+    pg, errs = page(); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     ev(pg, "window.__fx = []; const of = fxSpawn; fxSpawn = (...a) => { __fx.push(a[0]); return of(...a); };")
     ev(pg, "readInput = () => [0, 0]; G.t = 40; rivals.forEach(r => { r.think = 99; r.x += 60; }); const t = rivals.find(r => r.k === 2); t.r = t.rT = B.r * 1.4; t.x = B.x + .2; t.z = B.z;")
     pg.wait_for_function('() => __ev("__fx.length > 0")', timeout=8000); pg.wait_for_timeout(1600)
@@ -51,12 +51,12 @@ with sync_playwright() as p:
     fx = ev(pg, '__fx'); check('hit effects (bite jaws, gulp)', any(f.startswith('bite') for f in fx) and 'gulp' in fx and not errs, fx); pg.close()
 
     # 5. keyboard on a desktop: Enter starts, Esc pauses and resumes
-    pg, errs = page(1280, 800); pg.keyboard.press('Enter'); pg.wait_for_timeout(3200); a = ev(pg, 'G.mode')
+    pg, errs = page(1280, 800); pg.keyboard.press('Enter'); pg.wait_for_timeout(600); pg.keyboard.press('Enter'); pg.wait_for_function("G.mode === 'play'", timeout=30000); a = ev(pg, 'G.mode')   # (the second key skips the mission deal)
     pg.keyboard.press('Escape'); b1 = ev(pg, 'G.mode'); pg.keyboard.press('Escape'); c = ev(pg, 'G.mode')
     check('keyboard', (a, b1, c) == ('play', 'pause', 'play') and not errs, (a, b1, c)); pg.close()
 
     # 6. light graphics mode runs
-    pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_timeout(3000)
+    pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     check('lite mode', ev(pg, 'LITE') and ev(pg, 'G.mode') == 'play' and not errs); pg.close()
 
     # 7a. explore mode: locked until a game is finished; free camera; leaving it gives back a normal game
@@ -64,7 +64,7 @@ with sync_playwright() as p:
     ev(pg, "store.set('explore', true); title()"); pg.wait_for_timeout(400); pg.click('#toExplore'); pg.wait_for_timeout(1200)
     r1 = ev(pg, "[G.mode, B.ballG.visible, rivals.every(r => !r.ballG.visible), !!document.querySelector('#exUI')]")
     ev(pg, "EX.gd = 999"); pg.wait_for_timeout(1500); r2 = ev(pg, "EX.d <= EX_DMAX")
-    pg.click('#exBack'); pg.wait_for_timeout(1200); pg.click('#start'); pg.wait_for_timeout(3300)
+    pg.click('#exBack'); pg.wait_for_timeout(1200); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     r3 = ev(pg, "[G.mode, B.ballG.visible, rivals.every(r => r.ballG.visible), camera.near, !document.querySelector('#exUI')]")
     check('explore mode', r0 == [True, False] and r1 == ['explore', False, True, True] and r2 and r3 == ['play', True, True, .3, True] and not errs, (r0, r1, r2, r3)); pg.close()
 

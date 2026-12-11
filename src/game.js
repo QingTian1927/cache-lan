@@ -788,7 +788,7 @@ function buildCity() {
         sprinkle(x0, z0, S, S, 5, [...small, 'flowerP', 'flowerY', 'duck']); people(x0, z0, S, S, Math.random() < .6 ? 1 : 0);
         if (Math.random() < .4) { if (Math.random() < .45) pet(x + rnd(-1, 1), z + rnd(-1, 1)); else put(pick(['bike', 'scooter', 'bench', 'kumquat', 'ball']), x + rnd(-1, 1), z + rnd(-1, 1)); }
         if (Math.random() < .1) flock(x0, z0, null, pick(['rabbit', 'pigeon', 'chick']), 2 + (Math.random() < .5));
-        if (Math.random() < .05) put('catQ', x + rnd(-1, 1), z + rnd(-1, 1));
+        if (Math.random() < .04) put('catQ', x + rnd(-1, 1), z + rnd(-1, 1));
         if (t === 'park' && Math.random() < .05) put(pick(['cow', 'buffalo', 'goat']), x + rnd(-.6, .6), z + rnd(-.6, .6), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
         if (t === 'park' && Math.random() < .12) put(pick(['fountain', 'slide']), x + rnd(-.5, .5), z + rnd(-.5, .5), ry);
         if (Math.random() < .2) put(pick(['cart', 'kiosk']), x + rnd(-.8, .8), z + rnd(-.8, .8), ry);
@@ -1158,7 +1158,7 @@ function spawnRival(k, x, z, r) {
   e.tag = document.createElement('div'); e.tag.className = 'rtag'; e.tag.style.setProperty('--c', col); $('#tags').appendChild(e.tag);
   rivals.push(e); return e;
 }
-const camDist = () => 4.2 + B.r * 7.4;
+const PORTRAIT = () => camera.aspect < .8, camDist = () => (4.2 + B.r * 7.4) * (PORTRAIT() ? 1.22 : 1);   // phones held upright see less to the sides: pull back a little
 // a street cell at least minD from every point given (as far as can be found)
 function roadNear([x0, z0], a, b) {
   const roads = [...city.lay.road.keys()].filter(i => city.lay.road[i]).map(i => [cellX(i % NC), cellX(i / NC | 0)]).filter(([x, z]) => { const d = Math.hypot(x - x0, z - z0); return d >= a && d <= b; });
@@ -1367,7 +1367,7 @@ function grow(e, s, label, cat) {
   // combo: keep eating within a second; 25 in a row starts the frenzy
   B.combo = B.comboT > 0 ? B.combo + 1 : 1; B.comboT = comboWin(); B.maxCombo = Math.max(B.maxCombo || 0, B.combo); showCombo();
   if (COMBO_WORDS[B.combo]) { callout(COMBO_WORDS[B.combo][0], COMBO_WORDS[B.combo][1]); sfx.level(); }
-  B.lastEat = G.clock; collect(label); sizePop(); B.pulse = Math.min(.12, .03 + s * .08);
+  B.lastEat = G.clock; collect(label); missEat(label, cat); sizePop(); B.pulse = Math.min(.12, .03 + s * .08);
   if ((B.combo === FEVER_AT || (B.combo > FEVER_AT && B.combo % 50 === 0)) && B.fever <= 0) startFever();
   sfx.eat(s, B.combo);
   const scream = VOICE_BY_LABEL[label] || SCREAM[cat];
@@ -1481,13 +1481,14 @@ function knockout(rv) {
   const [x, y] = screenOf(B.x, B.r, B.z);
   if (!CALM) for (let k = 0; k < 22; k++) sparkle(x, y, true, 160, 120);
 }
+const TIM_CALM = 15, TIM_CALM_Q = 1.5;   // the first 15 s: Tím stays under 1.5x you, so it can bite but never swallow (tag: NÉ, not CHẠY)
 const TIM_EARLY = 30;   // the first 30 s: Tím knows roughly where you are and comes at full speed
 const bitesFor = e => e.pers === 'tease' ? 1 + Math.floor(Math.random() * 3) : 1 + (Math.random() < .5);   // Tím: 1-3 bites before it gets bored; Lá: 1-2
 function bitten(rv, kind) {
   const mNow = B.rT * M_PER_R; if (kind === 'bite' && mNow < 5) kind = 'light';
   // a same-size rival nips you: things fly off (you can pick them up again). A bigger one bites: you shrink as well
   if (B.inv > 0 || B.fever > 0 || B.dash > 0) return; B.inv = kind === 'light' ? 1 : 1.5;
-  rv.bitesLeft--; rv.tired = 3; fxBite(rv, kind !== 'light' || (rv.pers === 'tease' && mNow >= 5));
+  G.bites = (G.bites || 0) + 1; rageGain(); rv.bitesLeft--; rv.tired = 3; fxBite(rv, kind !== 'light' || (rv.pers === 'tease' && mNow >= 5));
   if (rv.bitesLeft <= 0) { rv.tired = rv.pers === 'tease' ? rnd(14, 20) : 25; rv.bitesLeft = bitesFor(rv); rv.seekT = 0; if (rv.threat) rv.threatDone = true; // had its fun: off to eat for a while
     setTimeout(() => { if (rv.alive && G.mode === 'play') shoutAt(rv.x, rv.r * 2.2, rv.z, rv.pers === 'tease' ? pick(['Chán rồi, đi chơi đây!', 'Bye bye~', 'Mai chơi tiếp nha!']) : pick(['Thôi đi ăn tiếp', 'Đói quá!', 'Măm măm tiếp~'])); }, 900); }
   if (kind === 'light') {
@@ -1557,11 +1558,12 @@ const COMBO_WORDS = {10: ['Tuyệt!', ''], 50: ['Đỉnh cao!', 'gold'], 100: ['
 const COLL_ALL = [...new Set(KIND_LIST.map(k => k.label))], COLL_SET = new Set(COLL_ALL);
 const coll = new Set(store.get('coll', []).filter(l => COLL_SET.has(l))); let collNew = 0, collSaveT = 0, collShowAt = 0;
 function collect(label) {
-  if (coll.has(label) || !COLL_SET.has(label)) return;   // only things in the catalogue (a swallowed rival Cache is not one) coll.add(label); collNew++;
+  if (coll.has(label) || !COLL_SET.has(label)) return;   // only things in the catalogue (a swallowed rival Cache is not one)
+  coll.add(label); collNew++;
   clearTimeout(collSaveT); collSaveT = setTimeout(() => store.set('coll', [...coll]), 400);
   const now = performance.now(); if (now - collShowAt < 1100) return; collShowAt = now;
   const el = $('#newBadge'); el.querySelector('b').textContent = label; el.querySelector('i').textContent = `${coll.size}/${COLL_ALL.length}`;
-  el.hidden = true; void el.offsetWidth; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 1300);
+  el.hidden = true; void el.offsetWidth; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 2000);
   tone(1568, .07, 'triangle', .05, 1.2, .05);
 }
 let szPopAt = 0;
@@ -1583,8 +1585,9 @@ function showCombo() {
   comboEl.classList.remove('hit'); void comboEl.offsetWidth; comboEl.classList.add('hit');
 }
 function startFever() {
-  B.fever = FEVER_T;
-  if (CTL === 'tap' && seek.on) seek.left = Math.max(seek.left, CHAIN_FEVER);   // the frenzy takes the wheel sfx.fever(); buzz([20, 30, 20, 30, 40]); G.punch = .25;
+  B.fever = FEVER_T; G.fevers = (G.fevers || 0) + 1;
+  if (CTL === 'tap' && seek.on) seek.left = Math.max(seek.left, CHAIN_FEVER);   // the frenzy takes the wheel
+  sfx.fever(); buzz([20, 30, 20, 30, 40]); G.punch = .25;
   document.body.classList.add('fever'); toast('CHẾ ĐỘ CUỒNG!', 'Nhanh hơn, và hút mọi thứ nhỏ xung quanh!', 'lvl');
   sparkleAt3D(2.2);
 }
@@ -1619,7 +1622,7 @@ function physics(e, wx, wz, dt, playing) {
     if (!o.alive) return; const dx = o.x - e.x, dz = o.z - e.z, rr = e.r + o.s * .85, d2 = dx * dx + dz * dz;
     if (d2 > rr * rr) return;
     // rivals bounce off the landmarks unless they are running from you (then it is an accident)
-    if (o.s <= e.r * EAT && (e.isPlayer || !o.k.landmark || (e.goal && e.goal.flee))) { if (playing) eatObj(e, o); return; }
+    if (o.s <= e.r * EAT && (e.isPlayer || !o.k.landmark || (e.goal && e.goal.flee && !MS.list.some(q => q.type === 'lands' && !q.done)))) { if (playing) eatObj(e, o); return; }
     const d = Math.sqrt(d2) || .001, nx = dx / d, nz = dz / d, over = rr - d;
     e.x -= nx * over; e.z -= nz * over;
     const vn = e.vx * nx + e.vz * nz;
@@ -1663,7 +1666,7 @@ function wobble(o, vn) { if (o.mov) return; const w = wobbles.find(x => x.o === 
 
 /* rivals: wander to food, chase you when they are bigger, run when you are */
 function rivalAI(e, dt) {
-  e.think -= dt; e.tired = Math.max(0, e.tired - dt);
+  e.think -= dt; if (!e.goal) e.think = Math.min(e.think, 0);   // never without somewhere to go e.tired = Math.max(0, e.tired - dt);
   // stuck against something big? pick somewhere else to go
   if (Math.hypot(e.vx, e.vz) < .4) { e.stuck += dt; if (e.stuck > .8) { e.stuck = 0; e.think = 1.2; e.goal = {x: e.x + rnd(-8, 8), z: e.z + rnd(-8, 8)}; } } else e.stuck = 0;
   const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
@@ -1722,7 +1725,7 @@ function ballsMeet() {
     if (over > 0) { const nx = dx / d, nz = dz / d, wp = q.r / (p.r + q.r); p.x -= nx * over * wp; p.z -= nz * over * wp; q.x += nx * over * (1 - wp); q.z += nz * over * (1 - wp); }
   }
   for (const rv of rivals) {
-    if (!rv.alive) continue;
+    if (!rv.alive || rv.tutOff) continue;
     const dx = rv.x - B.x, dz = rv.z - B.z, d = Math.hypot(dx, dz), rr = B.r + rv.r;
     if (d > rr * .92) continue;
     const rel = relOf(rv), safe = B.inv > 0 || B.fever > 0 || B.dash > 0;
@@ -1730,6 +1733,7 @@ function ballsMeet() {
     // you rolled straight into something that can swallow you: no dash, frenzy or grace saves you from that
     { const nx = dx / (d || 1), nz = dz / (d || 1), into = B.vx * nx + B.vz * nz;
       if (canSwallow(rv) && into > .8 + B.r * .4 && G.t < DUR - GRACE) { if (rv.pers === 'tease') shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Tự dâng tới miệng!', 'Ơ, mời à? Măm!'])); swallowed(rv); return; } }
+    if (B.dash > 0 && (rel === 'even' || rel === 'bite') && !canSwallow(rv) && rageReady()) counterBite(rv);   // payback
     if (!safe) {
       if (rel === 'eat' && G.t < DUR - GRACE) { swallowed(rv); return; }
         if (rv.pers === 'tease' && canSwallow(rv) && G.t < DUR - GRACE && Math.random() < .22) { shoutAt(rv.x, rv.r * 2.2, rv.z, pick(['Chán quá, nuốt luôn!', 'Ực! Lỡ mồm~', 'Hết trò rồi, măm!'])); swallowed(rv); return; }   // Tím: bored enough, it gulps you down (rarely)
@@ -1772,7 +1776,7 @@ function update(dt) {
   if (playing) [wx, wz] = assist(wx, wz);
   physics(B, wx, wz, dt, playing);
   for (const rv of rivals) { const [ax, az] = (playing && !G.tut) || G.mode === 'end' ? rivalAI(rv, dt) : [0, 0]; physics(rv, ax, az, dt, playing); }
-  if (playing && !G.tut) ballsMeet();
+  if (playing && (!G.tut || tut.meet)) ballsMeet();
   // a rival that could swallow you is close: red screen edge and a heartbeat
   { const near = playing && !G.tut && rivals.some(rv => rv.alive && canSwallow(rv) && Math.hypot(rv.x - B.x, rv.z - B.z) < rv.r + B.r + 5);
     if (near !== G.dangerOn) { G.dangerOn = near; document.body.classList.toggle('danger', near); }
@@ -1784,7 +1788,8 @@ function update(dt) {
   // have been growing lately; and none grows past its role (the cap in grow). Nothing balloons on its own any more
   if (playing) {
     const g = Math.max(0, (B.rT - (G.prevR ?? B.rT)) / dt); G.prevR = B.rT; G.pGrow = (G.pGrow || 0) + (g - (G.pGrow || 0)) * Math.min(1, dt * .5);
-    for (const rv of rivals) { const want = B.rT * bandOf(rv.k) * .85; if (rv.rT < want * .8) rv.rT = Math.min(want * .8, rv.rT + G.pGrow * bandOf(rv.k) * .6 * dt); else if (rv.rT > want * 1.27) rv.rT += (want * 1.27 - rv.rT) * Math.min(1, dt * .1); if (rv.pers === 'glutton') rv.rT = Math.min(rv.rT, LA_MAX); }
+    // a rival that fell behind catches up only while off screen (it has been eating somewhere you can't see)
+    for (const rv of rivals) { const want = B.rT * bandOf(rv.k) * .85; if (rv.rT < want * .8) { if (!rivalSeen(rv)) rv.rT = Math.min(want * .8, rv.rT + G.pGrow * bandOf(rv.k) * .6 * dt); } else if (rv.rT > want * 1.27) rv.rT += (want * 1.27 - rv.rT) * Math.min(1, dt * .1); if (rv.pers === 'glutton') rv.rT = Math.min(rv.rT, LA_MAX); if (rv.pers === 'tease' && G.t > DUR - TIM_CALM) rv.rT = Math.min(rv.rT, B.rT * TIM_CALM_Q); }
   }
   // combo and frenzy timers
   if (B.comboT > 0) { B.comboT -= dt; $('#cmTime').style.transform = `scaleX(${Math.max(0, B.comboT / comboWin()).toFixed(2)})`; if (B.comboT <= 0) { B.combo = 0; comboEl.hidden = true; } }
@@ -1909,13 +1914,16 @@ function updateCamera(dt, snap) {
 const fmtM = r => (r * M_PER_R).toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' m';
 let hudKey = '';
 function hud() {
+  if (G.mode === 'play') missTick();
+  rageUI();
   // rival name tags follow their balls
   for (const rv of rivals) {
     // on screen the tag floats above the ball; off screen it sticks to the nearest edge so you always know where rivals are
     let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
-    const W = innerWidth, Ht = innerHeight, top = 96, bot = Ht - 108, edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
+    const W = innerWidth, Ht = innerHeight, top = MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - 108,   // (room for the mission pills)
+      edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
     if (edge) y = Math.min(bot, Math.max(top + 14, y));
-    rv.tag.hidden = G.mode === 'title'; rv.tag.classList.toggle('edge', edge);
+    rv.tag.hidden = G.mode === 'title' || !!rv.tutOff; rv.tag.classList.toggle('edge', edge);
     const hw = (rv.tag.offsetWidth || 120) / 2 + 6; x = Math.min(W - hw, Math.max(hw, x));
     const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, txt = `${rv.name} · ${fmtM(rv.rT)}`;
     if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
@@ -1938,6 +1946,7 @@ function hud() {
       sk.style.transform = `translate(${(W / 2 + dx * k).toFixed(0)}px,${(Ht / 2 + dy * k).toFixed(0)}px) translate(-50%,-50%)`;
     }
   }
+  lmkPins();
   const db = $('#dashBtn'); db.hidden = G.mode !== 'play' && G.mode !== 'count';
   const cd = B.dashCd / (B.fever > 0 ? 1 : 2.4); db.classList.toggle('cd', cd > 0); $('#dashRing').setAttribute('stroke-dashoffset', (176 * cd).toFixed(1));
   if (B.fever > 0) $('#feverBar').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%';
@@ -1972,10 +1981,30 @@ function toast(kick, text, tone = '') {
 }
 const pinsEl = $('#pins');
 let lastPin = 0;
+// the four-landmark mission: once you are big enough for one still to go, a pointer shows the way (above it, or on the screen edge)
+const lmkEls = new Map();
+function lmkPins() {
+  lmkEls.forEach((el, o) => { if (!city.landmarks.includes(o)) { el.remove(); lmkEls.delete(o); } });
+  const q = G.mode === 'play' ? MS.list.find(q => q.type === 'lands' && !q.done) : null;
+  for (const o of city.landmarks) {
+    let el = lmkEls.get(o); const k = q ? q.labels.indexOf(o.k.label) : -1;
+    if (!q || k < 0 || !o.alive || q.got.includes(o.k.label) || o.s > B.r * EAT) { if (el && !el.hidden) el.hidden = true; continue; }
+    if (!el) { el = document.createElement('div'); el.className = 'seek lmk'; el.innerHTML = '<i></i><span></span>'; el.querySelector('span').textContent = q.short[k]; document.body.appendChild(el); lmkEls.set(o, el); }
+    el.hidden = false;
+    let [x, y] = screenOf(o.x, o.k.h * o.sc + .2, o.z); const behind = _v.z > 1, W = innerWidth, Ht = innerHeight;
+    if (!behind && x > 40 && x < W - 40 && y > 150 && y < Ht - 120) { el.classList.remove('edge'); el.style.setProperty('--a', '90deg'); el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
+    else {
+      let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
+      const hw = (el.offsetWidth || 110) / 2 + 10, f = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - 185 : Ht / 2 - 130) / Math.abs(dy || 1e-3));
+      el.classList.add('edge'); el.style.setProperty('--a', Math.atan2(dy, dx) * 180 / Math.PI + 'deg');
+      el.style.transform = `translate(${(W / 2 + dx * f).toFixed(0)}px,${(Ht / 2 + dy * f).toFixed(0)}px) translate(-50%,-50%)`;
+    }
+  }
+}
 function screenOf(x, y, z) { _v.set(x, y, z).project(camera); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight]; }
 function floatLabel(text, big, shout, cls) {
-  const now = performance.now(); if (!big && now - lastPin < 150) return; lastPin = now;
-  if (pinsEl.childElementCount > 6) pinsEl.firstChild.remove();
+  const now = performance.now(), ph = PORTRAIT(); if (!big && now - lastPin < (ph ? 260 : 150)) return; lastPin = now;   // fewer at once on a phone
+  while (pinsEl.childElementCount > (ph ? 3 : 6)) pinsEl.firstChild.remove();
   const [x, y] = screenOf(B.x, B.r * 2.1, B.z), el = document.createElement('div');
   el.className = 'pin' + (big ? ' big' : '') + (shout ? ' shout' : '') + (cls ? ' ' + cls : ''); el.textContent = shout || cls ? text : '+ ' + text; el.style.left = (x + rnd(-30, 30)) + 'px'; el.style.top = (y + rnd(-6, 6)) + 'px';
   pinsEl.appendChild(el); setTimeout(() => el.remove(), 1150);
@@ -2022,6 +2051,8 @@ const TD_BAND = `<a class="tdband" href="https://techday.momo.vn/" target="_blan
 const MINI = {
   map: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   book: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  share: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5M7.5 8 12 3.5 16.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  dl: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   lock: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 const ICON = {
@@ -2032,6 +2063,8 @@ const ICON = {
 };
 const fmtBig = m => m.toLocaleString('vi-VN', {maximumFractionDigits: 1});
 function title() {
+  { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
+  { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
   G.mode = 'title'; $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
   const best = store.get('best', 0), elig = store.get('elig', null), claim = store.get('claim', null);
   const tag = claim ? `<span class="dtag">Bạn đã nhận quà</span>` : elig ? `<span class="dtag">Bạn đã đủ điều kiện nhận quà</span>` : `<span class="dtag">Lớn tới ${RANK.A} m (hạng A) để nhận quà</span>`;
@@ -2042,7 +2075,13 @@ function title() {
     <button class="go" id="start">Bắt đầu lăn</button>
     ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
     ${store.get('explore', false) ? `<button class="linkbtn exLink" id="toExplore">${MINI.map}Khám phá thành phố</button>` : `<button class="linkbtn exLink locked" id="toExplore" disabled>${MINI.lock}Khám phá thành phố<small>Hoàn thành 1 ván để mở</small></button>`}
-    <button class="linkbtn" id="toAbout">Giới thiệu</button>`);
+    <button class="linkbtn" id="toAbout">Giới thiệu</button>
+    <button class="scrollHint" id="scrollHint" type="button" hidden>${store.get('explore', false) ? 'Kéo xuống: Khám phá thành phố' : 'Kéo xuống xem thêm'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`);
+  // on a short screen the explore button sits below the fold: a small nudge at the bottom until it comes into view
+  { const hint = $('#scrollHint'), ex = $('#toExplore');
+    const check = () => { if (!hint.isConnected) return; const p = panelEl.getBoundingClientRect(), r = ex.getBoundingClientRect(); hint.hidden = r.bottom <= p.bottom - 4; };
+    panelEl.onscroll = check; setTimeout(check, 450); if (title._rs) removeEventListener('resize', title._rs); title._rs = check; addEventListener('resize', check);
+    hint.onclick = () => ex.scrollIntoView({block: 'center', behavior: CALM ? 'auto' : 'smooth'}); }
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
   $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
   $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
@@ -2063,13 +2102,270 @@ function startGame() {
   endTutorial();
   ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true);
   G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.path = []; G.pathT = 0; endCineCleanup(); G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
-  const c = $('#count'); c.hidden = false; let n = 3;
+  G.fevers = 0; G.bites = 0; G.rage = 0; G.counters = 0; G.rageAt = 0; G.missM = 0; missPick(); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
+  const c = $('#count'); let n = 3;
   const tick = () => {
     if (G.mode !== 'count') { c.hidden = true; return; }
     c.innerHTML = `<span>${n > 0 ? n : 'Lăn!'}</span>`; tone(n > 0 ? 520 : 880, .12, 'triangle', .12, 1.05);
     if (n-- > 0) setTimeout(tick, 650); else { G.mode = 'play'; setTimeout(() => { c.hidden = true; }, 600); if (DESK || !store.get('seen', false)) $('#hint').hidden = false; }
   };
-  tick();
+  missDeal(() => { if (G.mode !== 'count') return; c.hidden = false; tick(); });
+}
+/* ---------------- payback: get bitten and you get "Cay" (up to 3). With some Cay, dash into a rival your size or bigger
+   (not one big enough to swallow you) to bite it back. Weaker than their bites: the rival loses 5–8 % and some of its
+   load, you get a third of that; at most 3 a game, 8 s apart. The rival yelps and keeps away from you for a while. */
+const RAGE_MAX = 3, RAGE_MAXUSE = 3, RAGE_CD = 8;
+const rageReady = () => G.mode === 'play' && (G.rage || 0) > 0 && (G.counters || 0) < RAGE_MAXUSE && G.clock >= (G.rageAt || 0);
+function rageGain() {
+  if (G.mode !== 'play' || (G.counters || 0) >= RAGE_MAXUSE) return; G.rage = Math.min(RAGE_MAX, (G.rage || 0) + 1); rageUI(true);
+  if (!store.get('rageTip', false)) { store.set('rageTip', true); if (G.tut) return;   // the tutorial explains it itself
+    setTimeout(() => { if (G.mode === 'play') toast('CAY QUÁ?', DESK ? 'Bấm Space để lao vào Cache vừa cắn và cắn trả!' : 'Bấm nút lướt để lao vào Cache vừa cắn và cắn trả!', 'lvl'); }, 1300); }
+}
+const TEETH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h18l-2.2 4-2.3-3.2-2.2 3.4L12 8.3l-2.3 3.4-2.2-3.4-2.3 3.2L3 7.5Zm0 9h18l-2.2-4-2.3 3.2-2.2-3.4-2.3 3.4-2.3-3.4-2.2 3.4-2.3-3.2L3 16.5Z" fill="currentColor"/></svg>';
+function rageUI(pop) {
+  let el = $('#rage');
+  if (!el) { el = document.createElement('div'); el.id = 'rage'; el.className = 'cay'; el.setAttribute('aria-label', 'Cay: lướt vào Cache để cắn trả'); el.innerHTML = `<i class="rt">${TEETH}</i><span class="rd"><i></i><i></i><i></i></span>`; document.body.appendChild(el); }
+  const show = G.mode === 'play' && (G.rage || 0) > 0 && (G.counters || 0) < RAGE_MAXUSE, cd = G.clock < (G.rageAt || 0);
+  if (el.hidden === show) el.hidden = !show;
+  el.classList.toggle('cd', cd); el.querySelectorAll('.rd i').forEach((d, i) => d.classList.toggle('on', i < (G.rage || 0)));
+  const db = $('#dashBtn'); if (db) db.classList.toggle('cayOn', show && !cd);
+  if (show && db && !db.hidden) { const r = db.getBoundingClientRect(); if (r.height) { el.style.bottom = Math.round(innerHeight - r.top - 11) + 'px'; el.style.right = Math.round(innerWidth - r.right + r.width / 2 - el.offsetWidth / 2) + 'px'; } }   // sits just above the dash button, wherever that is
+  if (pop && show) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+}
+function counterBite(rv) {
+  G.rage--; G.counters = (G.counters || 0) + 1; G.rageAt = G.clock + RAGE_CD;
+  const r0 = rv.rT; rv.rT = Math.max(rv.r0 || .4, rv.rT * (1 - rnd(.05, .08))); const lost = r0 - rv.rT;
+  knockOff(rv, Math.min(10, rv.items.length));
+  const m0 = B.rT * M_PER_R; B.rT += lost * .33; const got = B.rT * M_PER_R - m0;   // a third of what it lost
+  rv.tired = rnd(15, 20); rv.bitesLeft = bitesFor(rv); rv.goal = {flee: true}; rv.think = 1.6; rv.chaseT = 0; rv.seekT = 0; rv.bitNow = true;
+  shoutAt(rv.x, rv.r * 2.2, rv.z, rv.pers === 'tease' ? pick(['Thôi không chơi với cậu nữa!', 'Hứ! Giận rồi!', 'Đau mà!']) : pick(['Ui da!', 'Dám cắn tao hả?', 'Á! Chạy thôi!']));
+  floatLabel(`Trả đũa! + ${got.toLocaleString('vi-VN', {maximumFractionDigits: 1})} m`, true, true);
+  if (!CALM) { const [x, y] = screenOf(rv.x, rv.r, rv.z), [, y2] = screenOf(rv.x, rv.r * 2, rv.z), w = Math.max(84, Math.min(190, Math.abs(y - y2) * 2.2));
+    const el = fxSpawn('bite big counter', JAWS('#f95396'), x, y, w, 520); el.style.setProperty('--th', Math.round(w * .16) + 'px'); for (let k = 0; k < 9; k++) sparkle(x, y, false, 70, 30); }
+  callout('TRẢ ĐŨA!', 'gold', true); sfx.bite(); buzz([30, 20, 50]); G.punch = .25; G.shake = .3; rageUI();
+}
+/* ---------------- missions: three little goals a game (one easy, one medium, one hard), dealt like cards before the
+   countdown. Only things this city really has enough of, nothing out of reach for your level. Done = a few bonus metres
+   at the end (like the quiz; not if you get swallowed). ---------------- */
+const MISS_M = [.3, .6, 1.5, .5], MISS_PEN = [0, 0, .5, 0], TIER = ['Dễ', 'Vừa', 'Khó', 'Đặc biệt'], COST = [1, 2, 2, 1], BUDGET = 2;   // pick within 2 points: two easy ones, or one medium or hard
+const mB = q => q.bonus ?? MISS_M[q.tier], mC = q => q.cost ?? COST[q.tier];   // a mission may carry its own bonus and cost (the four landmarks)
+const MS = {list: []};
+const CAT_WORD = {'đồ ăn vặt': 'món ăn vặt', 'cây cối': 'cây', 'đồ lặt vặt': 'đồ lặt vặt', 'thú cưng': 'thú cưng', 'hội meme': 'bạn hội meme', 'bạn đi ké': 'người đi đường', 'ô tô': 'ô tô', 'xe cộ': 'xe hai bánh', 'nhà': 'ngôi nhà', 'quán xá': 'quán', 'cao ốc': 'cao ốc', 'động vật': 'con vật'};
+const MI_ICON = {
+  sync: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8.5A7.5 7.5 0 0 0 5.4 7.2M5 15.5a7.5 7.5 0 0 0 13.6 1.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19.5 3.5v5h-5M4.5 20.5v-5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  replica: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.6 8.8a3.4 3.4 0 1 1 4.9 3.05c-.85.42-1.5 1.15-1.5 2.1v.55" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/></svg>',
+  combo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6l1.5-8Z" fill="currentColor"/></svg>',
+  fever: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 3.6 4.5 5.6 4.5 10a4.5 4.5 0 0 1-9 0c0-2 .9-3.4 2-4.6.3 1.6 1 2.6 2 3.1-.6-3.2.3-6 .5-8.5Z" fill="currentColor"/></svg>',
+  size: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 13V9M10 2.5h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  clean: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.3 7.5 10 4.3-1.7 7.5-5.4 7.5-10v-6L12 2.5Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+const lc1 = t => t.charAt(0).toLowerCase() + t.slice(1);
+function missPick() {
+  const best = store.get('best', 0), live = city.objs.filter(o => o.alive && !o.k.landmark), byLabel = new Map(), byCat = new Map();
+  for (const o of live) { byLabel.set(o.k.label, (byLabel.get(o.k.label) || []).concat([o.k])); byCat.set(o.k.cat, (byCat.get(o.k.cat) || 0) + 1); }
+  const pool = [[], [], []], need = k => k.s / EAT * M_PER_R;   // metres you need to be to swallow it
+  // a number of one particular thing
+  // (easy ones only from the small stuff lying about everywhere; people and pets wander, so those are medium at best)
+  const LITTER = ['đồ ăn vặt', 'đồ lặt vặt', 'cây cối'];
+  byLabel.forEach((ks, label) => { const k = ks[0], m = need(k), n = ks.length; if (!COLL_SET.has(label) || k.id === 'catQ') return;   // (the cat has a mission of its own)
+    if (m <= 1.6 && n >= 60 && LITTER.includes(k.cat)) pool[0].push({type: 'eat', label, n: Math.min(25, Math.floor(n * .35)), icon: k});
+    else if (m > 1.6 && m <= 5.6 && n >= 10) pool[1].push({type: 'eat', label, n: Math.min(5, Math.floor(n * .5)), icon: k});
+    else if (m > 5.6 && m <= 11 && n >= 6) pool[1].push({type: 'eat', label, n: Math.min(4, Math.floor(n * .5)), icon: k}); });   // big things: medium, not hard
+  // a number from one family
+  const fam = (cat, n, t) => { const c = byCat.get(cat) || 0; if (c >= n * 1.5) { const k = live.find(o => o.k.cat === cat).k; pool[t].push({type: 'cat', cat, n, icon: k}); } };
+  // (a good run swallows a couple of thousand things, so the families need big numbers to mean anything)
+  fam('đồ ăn vặt', 60, 0); fam('cây cối', 100, 0); fam('đồ lặt vặt', 100, 0);
+  fam('thú cưng', 12, 1); fam('hội meme', 12, 1); fam('bạn đi ké', 40, 1); fam('ô tô', 20, 1); fam('xe cộ', 20, 1);
+  fam('nhà', 15, 1); fam('quán xá', 80, 1);
+  // skill. The frenzy piles up combos by the hundred and comes round often, so these numbers are far bigger than they look.
+  // Hard means hard: tuned so that a strong run (a bot that plays well) manages it only about one time in eight
+  pool[0].push({type: 'combo', n: 200}, {type: 'fever', n: 2});
+  pool[1].push({type: 'combo', n: 700}, {type: 'fever', n: 4}, {type: 'size', m: 18, by: 40});
+  const land = id => city.landmarks.find(o => o.k.id === id);
+  if (best >= 10) {   // the giant piggy bank, the wallet and Tím: a stretch for most, fine for anyone who has been that big
+    for (const id of ['pigM', 'walletM']) { const o = land(id); if (o) pool[1].push({type: 'eat', label: o.k.label, n: 1, icon: o.k, land: true}); }
+    if (rivals[2]) pool[1].push({type: 'rival', rv: rivals[2], n: 1});
+  }
+  if (best >= 15) {
+    pool[2].push({type: 'combo', n: 2500}, {type: 'fever', n: 10}, {type: 'size', m: 30, by: 50}, {type: 'clean', m: 25});
+    const momo = land('momo'); if (momo) pool[2].push({type: 'eat', label: momo.k.label, n: 1, icon: momo.k, land: true, by: 40});
+    if (best >= 25 && rivals[3]) pool[2].push({type: 'rival', rv: rivals[3], n: 1});   // Lá: only 35 m will do
+  } else {
+    pool[2].push({type: 'combo', n: 1200}, {type: 'fever', n: 6}, {type: 'size', m: 22, by: 50}, {type: 'clean', m: 15});
+    if (rivals[2]) pool[2].push({type: 'rival', rv: rivals[2], n: 1});
+    const pig = land('pigM'); if (pig) pool[2].push({type: 'eat', label: pig.k.label, n: 1, icon: pig.k, land: true, by: 50});
+  }
+  const pickOne = (t, used) => { const opts = pool[t].filter(q => !used.has(q.type === 'cat' ? 'cat' : q.type) && !(q.type === 'eat' && [...used].includes('eat:' + q.label))); return opts.length ? Object.assign({}, pick(opts)) : null; };
+  // three cards: always a hard one to be tempted by, and two easier ones (both easy half the time, so "two easy" is a real choice)
+  const tiers = Math.random() < .5 ? [0, 0, 2] : [0, 1, 2], used = new Set();
+  MS.deal = tiers.map(t => { const q = pickOne(t, used); if (!q) return null; used.add(q.type === 'cat' ? 'cat' : q.type); if (q.type === 'eat') used.add('eat:' + q.label);
+    return Object.assign(q, {tier: t, have: 0, done: false, fail: false, text: missText(q)}); }).filter(Boolean);
+  // now and then a special one in place of an easy card: Schrödinger's cat. How many have you swallowed? Nobody knows until the box is opened
+  // or, for players who have been 20 m, the big one in place of the hard card: swallow all four MoMo landmarks
+  const LANDS = [['walletM', 'Ví MoMo'], ['primary', 'Tháp Primary'], ['pigM', 'Heo đất'], ['momo', 'Toà MoMo']], hi = MS.deal.findIndex(q => q.tier === 2);
+  if (best >= 20 && hi >= 0 && LANDS.every(([id]) => { const o = land(id); return o && o.alive; }) && Math.random() < .2)
+    MS.deal[hi] = {type: 'lands', labels: LANDS.map(([id]) => KINDS[id].label), short: LANDS.map(([, n]) => n), got: [], n: 4, icon: KINDS.momo, tier: 3, cost: 2, bonus: 2.5, have: 0, done: false, fail: false, text: 'Nuốt trọn 4 biểu tượng MoMo', note: 'Toà MoMo, tháp Primary, heo đất, ví MoMo'};
+  const cats = live.filter(o => o.k.id === 'catQ').length, has = (id, n = 1) => live.filter(o => o.k.id === id).length >= n, SP = [];
+  if (cats >= 4) SP.push({type: 'eat', label: KINDS.catQ.label, n: 3, icon: KINDS.catQ, quantum: true, text: 'Mở 3 hộp mèo của Schrödinger', note: 'Nuốt mấy con rồi? Mở hộp mới biết'});
+  // the meme specials: one funny rule each, +1 m
+  if ((byCat.get('thú cưng') || 0) >= 6) SP.push({type: 'vegan', n: 30, icon: KINDS.dogCorgi, text: 'Bạn của muôn loài', note: 'Không nuốt con thú cưng nào trong 30 giây đầu'});
+  if (has('memeUncle') && has('memeGym')) SP.push({type: 'order', labels: [KINDS.memeUncle.label, KINDS.memeGym.label], n: 2, icon: KINDS.memeGym, text: 'Hành trình giảm mỡ', note: 'Nuốt chú ba lỗ bụng bia trước, anh gym tay to sau'});
+  if (has('memeDino') && has('memeBanana')) SP.push({type: 'pair', labels: [KINDS.memeDino.label, KINDS.memeBanana.label], at: [0, 0], n: 2, icon: KINDS.memeDino, text: 'Cặp đôi hoàn hảo', note: 'Nuốt khủng long và quả chuối cách nhau dưới 5 giây'});
+  SP.push({type: 'sleep', n: 5, still: 0, icon: KINDS.memeSleepy, text: 'Ngủ gật giữa ca', note: 'Đứng yên 5 giây liền mà không bị cắn'});
+  if (has('memeDeadline', 2)) SP.push({type: 'deploy', label: KINDS.memeDeadline.label, n: 1, icon: KINDS.memeDeadline, text: 'Deploy chiều thứ Sáu', note: 'Nuốt dân chạy deadline trong 10 giây cuối', doneMsg: 'Deploy thành công!'});
+  SP.push({type: 'hit', n: 30, svg: 'combo', text: 'Cache hit 100%', note: 'Giữ combo không đứt 30 giây liền'});
+  // "Replica's secret": a blind pick. The real mission (a medium or hard one) only syncs in 10 s into the run
+  { const inner = pool[1].concat(pool[2]).filter(q => q.type !== 'clean'); if (inner.length) { const iq = Object.assign({}, pick(inner)); iq.text = missText(iq);
+    SP.push({type: 'replica', inner: iq, svg: 'replica', bonus: 1.5, text: 'Bí mật của Replica', note: 'Dữ liệu đang đồng bộ… Nhiệm vụ hiện sau 10 giây'}); } }
+  if (SP.length && !MS.deal.some(q => q.tier === 3) && Math.random() < .35)
+    MS.deal[0] = Object.assign(pick(SP), {tier: 3, have: 0, done: false, fail: false});
+  for (const q of MS.deal) if (q.tier === 3 && !q.quantum && q.bonus == null) q.bonus = 1;
+  MS.list = [];
+}
+function missText(q) {
+  return q.type === 'eat' ? (q.n > 1 ? `Nuốt ${q.n} ${lc1(q.label)}` : `Nuốt ${q.land ? q.label : lc1(q.label)}`) + (q.by ? ` trước giây ${q.by}` : '')
+    : q.type === 'clean' ? `Lớn tới ${q.m} m mà không bị cắn lần nào`
+    : q.type === 'cat' ? `Nuốt ${q.n} ${CAT_WORD[q.cat] || q.cat}` : q.type === 'combo' ? `Đạt combo x${q.n}`
+    : q.type === 'fever' ? (q.n > 1 ? `Vào chế độ cuồng ${q.n} lần` : 'Vào chế độ cuồng') : q.type === 'size' ? `Lớn tới ${q.m} m trước giây ${q.by}` : `Nuốt ${q.rv.name}`;
+}
+// the meme specials that react to what you swallow
+const missFail = (q, msg) => { q.fail = true; missPill(q, true); callout(msg, 'small', true); tone(220, .2, 'sawtooth', .05, .6); };
+const MEME_EAT = {
+  vegan: (q, label, cat) => { if (cat === 'thú cưng') { q.victim = label; missFail(q, `${label} đã bị hy sinh!`); } },
+  order: (q, label) => { if (label === q.labels[0] && !q.have) { q.have = 1; missPill(q, true); }
+    else if (label === q.labels[1]) { if (q.have) missDone(q); else if (!q.warned) { q.warned = true; callout('Tập ngược rồi! Chú ba lỗ trước', 'small', true); } } },
+  pair: (q, label) => { const k = q.labels.indexOf(label); if (k < 0) return; q.at[k] = G.clock;
+    if (q.at[1 - k] && G.clock - q.at[1 - k] <= 5) missDone(q); else { q.have = 1; missPill(q, true); callout('Còn 5 giây tìm nửa kia!', 'small', true); } },
+  deploy: (q, label) => { if (label !== q.label) return; if (G.t <= 10) missDone(q); else missFail(q, 'Deploy sớm quá, production toang!'); },
+};
+function missEat(label, cat) {
+  if (G.mode !== 'play') return;
+  for (const q of MS.list) if (!q.done && !q.fail && MEME_EAT[q.type]) MEME_EAT[q.type](q, label, cat);
+  for (const q of MS.list) if (!q.done && ((q.type === 'eat' && q.label === label) || (q.type === 'cat' && q.cat === cat) || (q.type === 'rival' && q.rv.name === label) || (q.type === 'lands' && q.labels.includes(label) && !q.got.includes(label)))) { if (q.type === 'lands') q.got.push(label); q.have++; if (q.quantum) { missRattle(q); continue; } if (q.have >= q.n) missDone(q); else missPill(q); }   // the cat: counted, but nobody looks until the end
+}
+function missTick() {
+  const el = DUR - G.t, mNow = B.rT * M_PER_R;
+  for (const q of MS.list) { if (q.done || q.fail) continue;
+    if (q.type === 'replica') { const pb = document.querySelector(`#missBar .mpill[data-i="${MS.list.indexOf(q)}"] .mbar`); if (pb) pb.style.width = Math.min(100, (DUR - G.t) * 10) + '%';
+      if (DUR - G.t >= 10) {   // the replica catches up: the real mission appears
+        const iq = q.inner; Object.assign(q, {icon: null, svg: null}, iq, {tier: 3, bonus: 1.5, secret: true, note: null, have: 0, done: false, fail: false}); delete q.inner;
+        missBar(); { const nb = document.querySelector(`#missBar .mpill[data-i="${MS.list.indexOf(q)}"]`); if (nb) nb.classList.add('flip'); } callout('Replica đã cập nhật!', 'gold', true); tone(988, .08, 'triangle', .06); tone(1319, .1, 'triangle', .06, 1, .08); } continue; }
+    if (q.type === 'sleep') {   // standing still: a doze. Moving or being bitten wakes you
+      const still = Math.hypot(B.vx, B.vz) < .35 && (G.bites || 0) === (q.b0 ?? (q.b0 = G.bites || 0));
+      const dt = Math.min(.25, G.clock - (q.lt ?? G.clock)); q.lt = G.clock;
+      if (!still) { q.still = 0; q.b0 = G.bites || 0; } else { q.still += dt; if (G.clock - (q.zAt || 0) > 1.1) { q.zAt = G.clock; shoutAt(B.x, B.r * 2.2, B.z, 'z z z'); } }
+      const h = Math.min(q.n, Math.floor(q.still)); if (h !== q.have) { q.have = h; if (h >= q.n) missDone(q); else missPill(q); } continue; }
+    if (q.type === 'hit') {   // an unbroken combo, timed
+      if (B.combo > 0) { if (q.t0 == null) q.t0 = G.clock; } else { if (q.have >= 3) callout('Cache miss!', 'small', true); q.t0 = null; }
+      const h = q.t0 == null ? 0 : Math.min(q.n, Math.floor(G.clock - q.t0)); if (h !== q.have) { q.have = h; if (h >= q.n) missDone(q); else missPill(q); } continue; }
+    if (q.type === 'vegan') { const h = Math.min(q.n, Math.floor(DUR - G.t)); if (h !== q.have) { q.have = h; if (h >= q.n) missDone(q); else missPill(q); } continue; }   // no pet harmed for 30 s
+    if (q.type === 'pair' && q.have && G.clock - Math.max(...q.at) > 5) { q.have = 0; q.at = [0, 0]; missPill(q); continue; }
+    if (q.type === 'combo') { const h = Math.min(q.n, B.maxCombo || 0); if (h !== q.have) { q.have = h; if (h >= q.n) missDone(q); else missPill(q); } }
+    else if (q.type === 'fever') { const h = Math.min(q.n, G.fevers || 0); if (h !== q.have) { q.have = h; if (h >= q.n) missDone(q); else missPill(q); } }
+    else if (q.type === 'eat' && q.by && el > q.by) { q.fail = true; missPill(q); }
+    else if (q.type === 'clean') { const h = Math.min(q.m, Math.floor(mNow)); if (G.bites > 0) { q.fail = true; missPill(q); } else if (mNow >= q.m) { q.have = q.m; missDone(q); } else if (h !== q.have) { q.have = h; missPill(q); } }
+    else if (q.type === 'size') { const h = Math.min(q.m, Math.floor(mNow)); if (mNow >= q.m && el <= q.by) { q.have = q.m; missDone(q); } else if (el > q.by) { q.fail = true; missPill(q); } else if (h !== q.have) { q.have = h; missPill(q); } } }
+}
+function missDone(q) {
+  q.done = true; q.have = q.n || q.m; missPill(q, true);
+  callout(q.quantum ? `Hộp đã mở: mèo… vẫn ổn! +${fmtBig(mB(q))} m` : `${q.doneMsg || 'Xong nhiệm vụ!'} +${fmtBig(mB(q))} m`, 'gold', true); tone(1175, .08, 'triangle', .06); tone(1568, .12, 'triangle', .06, 1, .09); buzz([15, 40, 25]);
+}
+const missIcon = (q, sz) => q.icon ? `<canvas width="${TH}" height="${TH}" style="width:${sz}px;height:${sz}px"></canvas>` : q.type === 'rival' ? `<i class="mball" style="background:${RIVALS[q.rv.k][1]}"></i>` : `<span class="msvg">${MI_ICON[q.svg || q.type]}</span>`;
+const missPaint = (root, q) => { const cv = root.querySelector('canvas'); if (cv && q.icon) cv.getContext('2d').putImageData(thumbDraw(q.icon), 0, 0); };
+// the three pills under the HUD
+function missBar() {
+  let bar = $('#missBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'missBar'; bar.className = 'missBar'; document.body.appendChild(bar); }
+  bar.innerHTML = MS.list.map((q, i) => q.type === 'replica' ? `<button class="mpill t3 rep" data-i="${i}" aria-label=""><span class="msvg">${MI_ICON.sync}</span><b></b><i class="mbar"></i></button>`   // still syncing: a spinning icon and a bar that fills over 10 s
+    : `<button class="mpill t${q.tier}" data-i="${i}" aria-label="">${missIcon(q, 22)}<b></b></button>`).join('');
+  bar.querySelectorAll('.mpill').forEach(b => { const q = MS.list[+b.dataset.i]; missPaint(b, q); b.setAttribute('aria-label', q.text); missPill(q);
+    b.onclick = e => { e.stopPropagation(); missTip(q, b); }; });
+  document.body.classList.toggle('hasMiss', MS.list.length > 0); bar.hidden = !MS.list.length; return bar;
+}
+const missRattle = q => { const b = document.querySelector(`#missBar .mpill[data-i="${MS.list.indexOf(q)}"]`); if (!b) return; b.classList.remove('rattle'); void b.offsetWidth; b.classList.add('rattle'); tone(260, .05, 'square', .03, .8); tone(300, .05, 'square', .03, .8, .07); };   // something in the box...
+function missPill(q, pop) {
+  const i = MS.list.indexOf(q), b = document.querySelector(`#missBar .mpill[data-i="${i}"]`); if (!b) return;
+  b.querySelector('b').textContent = q.done ? '✓' : q.type === 'replica' ? '…' : q.fail && (q.type === 'vegan' || q.type === 'deploy') ? '✕' : q.type === 'sleep' || q.type === 'hit' || q.type === 'vegan' ? `${q.have}/${q.n} s` : q.type === 'size' || q.type === 'clean' ? `${q.have}/${q.m} m` : q.quantum ? `?/${q.n}` : `${q.have}/${q.n}`;   // the cat count stays in superposition
+  b.classList.toggle('done', q.done); b.classList.toggle('fail', q.fail);
+  if (pop) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+}
+function missTip(q, b) {
+  let tip = $('#missTip'); if (!tip) { tip = document.createElement('div'); tip.id = 'missTip'; tip.className = 'missTip'; document.body.appendChild(tip); }
+  tip.textContent = `${q.note && !q.quantum ? q.text + ': ' + lc1(q.note) : q.text} · ${q.done ? 'Đã xong' : q.fail ? (MISS_PEN[q.tier] ? `Trượt rồi · −${fmtBig(MISS_PEN[q.tier])} m` : q.type === 'vegan' || q.type === 'deploy' ? 'Trượt rồi' : 'Hết giờ') : q.quantum ? 'đã nuốt ? con' : `+${fmtBig(mB(q))} m${MISS_PEN[q.tier] ? ` · trượt −${fmtBig(MISS_PEN[q.tier])} m` : ''}`}`; tip.hidden = false;
+  const r = b.getBoundingClientRect(); tip.style.left = Math.min(innerWidth - 12, Math.max(12, r.left + r.width / 2)) + 'px'; tip.style.top = (r.bottom + 8) + 'px';
+  clearTimeout(tip._t); tip._t = setTimeout(() => { tip.hidden = true; }, 1800);
+}
+// the deal: three face-down cards fly out of a deck and turn over; then you pick (2 points: two easy, or one medium or hard)
+// and start (or after 30 s it starts by itself, with the easy one if you picked nothing). The picks shrink into the pills
+function missDeal(then) {
+  const D = MS.deal || []; if (!D.length || CALM || window.__autoDeal) { MS.list = D.filter(q => q.tier === 0 || q.tier === 3).slice(0, 1); missBar(); then(); return; }   // (__autoDeal: test builds only)
+  const n = D.length, ov = document.createElement('div'); ov.className = 'deal';
+  ov.innerHTML = `<div class="dealT">Nhiệm vụ ván này</div><div class="dealSub">Chọn trong <b>${BUDGET} điểm</b>: 2 nhiệm vụ dễ, hoặc 1 nhiệm vụ vừa hay khó</div>${store.get('dealTip', false) ? '' : '<div class="dealHint">Chạm vào thẻ để chọn · xong được cộng mét · thẻ <b>Cược</b> trượt sẽ bị trừ</div>'}
+    <div class="dealRow n${n}">${D.map((q, i) => `<div class="dcard t${q.tier}" style="--i:${i};--m:${(n - 1) / 2}" data-i="${i}"><div class="din"><div class="dback"><i></i></div>
+    <div class="dface"><span class="dtier">${TIER[q.tier]}</span>${MISS_PEN[q.tier] ? '<i class="dbadge">Cược</i>' : ''}<div class="dic">${missIcon(q, 60)}</div><p></p>${q.note ? '<em></em>' : ''}<small>+${fmtBig(mB(q))} m · ${mC(q)} điểm</small>${MISS_PEN[q.tier] ? `<b class="dbet">Trượt: −${fmtBig(MISS_PEN[q.tier])} m</b>` : ''}<i class="dpick">✓</i></div></div></div>`).join('')}</div>
+    <div class="dealGo"><button class="go" type="button" disabled>Chọn nhiệm vụ</button><span>Tự bắt đầu sau <b>30</b> giây</span><button class="dealNo" type="button">Chơi không nhận nhiệm vụ</button></div><div class="dealSkip">Chạm để lật nhanh</div>`;
+  document.body.appendChild(ov);
+  const cards = [...ov.querySelectorAll('.dcard')], btn = ov.querySelector('.dealGo .go'), sel = new Set(), order = [];
+  cards.forEach((c, i) => { const q = D[i]; c.querySelector('p').textContent = q.text; if (q.note) c.querySelector('em').textContent = q.note; missPaint(c, q); });
+  const spent = () => [...sel].reduce((t, i) => t + mC(D[i]), 0);
+  const refresh = () => {
+    cards.forEach((c, i) => c.classList.toggle('on', sel.has(i)));
+    btn.disabled = !sel.size; btn.textContent = sel.size ? `Bắt đầu với ${sel.size} nhiệm vụ` : 'Chọn nhiệm vụ';
+  };
+  const toggle = i => { if (state !== 'ready') return;
+    if (sel.has(i)) { sel.delete(i); order.splice(order.indexOf(i), 1); }
+    else { while (order.length && mC(D[i]) > BUDGET - spent()) sel.delete(order.shift());   // not enough points: the earlier picks make way
+      sel.add(i); order.push(i); }
+    tone(sel.has(i) ? 990 : 660, .05, 'triangle', .05); buzz(6); refresh(); };
+  const T = []; let state = 'dealing', left = 30, iv = 0;
+  const at = (ms, f) => T.push(setTimeout(f, ms));
+  const ready = () => {
+    if (state !== 'dealing') return; state = 'ready'; T.forEach(clearTimeout);
+    cards.forEach(c => c.classList.add('dealt', 'flip')); ov.classList.add('ready'); refresh();
+    iv = setInterval(() => { left--; const b = ov.querySelector('.dealGo b'); if (b) b.textContent = left; if (left <= 0) finish(true); }, 1000);   // time's up: go with what is picked, or with no mission at all
+  };
+  const finish = (none, skip) => {
+    if (state !== 'ready' || (!sel.size && !none)) return; if (skip) { sel.clear(); order.length = 0; }   // skip: play without a mission
+    state = 'done'; store.set('dealTip', true); T.forEach(clearTimeout); clearInterval(iv); removeEventListener('keydown', key, true);
+    const chosen = [...sel].sort((a, b) => a - b); MS.list = chosen.map(i => D[i]); const bar = missBar(); bar.classList.add('wait');
+    const pills = [...bar.querySelectorAll('.mpill')];
+    cards.forEach((c, i) => { const k = chosen.indexOf(i), p = pills[k]; c.style.transition = 'transform .38s cubic-bezier(.5,0,.3,1), opacity .3s';
+      if (!p) { c.style.opacity = '0'; c.style.transform += ' translateY(40px) scale(.9)'; return; }
+      const a = c.getBoundingClientRect(), b = p.getBoundingClientRect();
+      c.style.transform = `translate(${b.left + b.width / 2 - (a.left + a.width / 2)}px,${b.top + b.height / 2 - (a.top + a.height / 2)}px) scale(${b.height / a.height})`; c.style.opacity = '0'; });
+    ov.classList.add('out'); tone(660, .08, 'triangle', .06, 1.4);
+    setTimeout(() => { bar.classList.remove('wait'); ov.remove(); then(); }, 380);
+  };
+  ov.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation();
+    if (state === 'dealing') { ready(); return; }
+    const c = e.target.closest('.dcard'); if (c) toggle(+c.dataset.i); else if (e.target.closest('.dealGo .go')) finish(); else if (e.target.closest('.dealNo')) finish(true, true); });
+  const key = e => { e.preventDefault(); if (state === 'dealing') ready(); else if (e.key >= '1' && e.key <= String(n)) toggle(+e.key - 1); else if (e.key === 'Enter' || e.key === ' ') finish(); else if (e.key === 'Escape') finish(true, true); };   // on a computer: 1-3 to pick, Enter to go, Esc to play without one
+  addEventListener('keydown', key, true);
+  requestAnimationFrame(() => ov.classList.add('in'));
+  cards.forEach((c, i) => {
+    at(120 + i * 130, () => { c.classList.add('dealt'); noise(.09, .05, 2400, 'bandpass'); });
+    at(700 + i * 260, () => { c.classList.add('flip'); tone(c.classList.contains('t3') ? 1568 : 880 + i * 220, .07, 'triangle', .06, 1.2); buzz(8); });
+  });
+  at(700 + n * 260 + 450, ready);
+}
+const QBOX = '<svg viewBox="0 0 24 24" aria-hidden="true"><g class="cat"><path d="M8 13V7.6l2.3 2.1h3.4L16 7.6V13" fill="#fff" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10.6" cy="11.2" r=".9" fill="currentColor"/><circle cx="13.4" cy="11.2" r=".9" fill="currentColor"/></g><g class="dust"><circle cx="8" cy="6" r="1.3"/><circle cx="12" cy="4.2" r="1.6"/><circle cx="16" cy="6" r="1.3"/></g><path d="M4.5 12.5h15v8h-15z" fill="#fff" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="lid" d="M3 9.5h18v3H3z" fill="#fff" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+// the end of the run: shake each Schrödinger box, then open it
+function openBoxes() {
+  document.querySelectorAll('.qrow').forEach((r, k) => {
+    const i = r.querySelector('.qbox'), sm = r.querySelector('small'), alive = r.dataset.q === 'alive', n = r.dataset.n;
+    const show = () => { i.classList.remove('shake'); i.classList.add('open', alive ? 'alive' : 'empty'); r.classList.toggle('done', alive);
+      sm.textContent = alive ? `Mèo vẫn ổn! Đã nuốt ${n} con` : `Hộp trống… đã nuốt ${n} con`;
+      if (alive) { tone(1047, .08, 'triangle', .06); tone(1397, .12, 'triangle', .06, 1, .08); } else tone(220, .16, 'sine', .05, .7); };
+    if (CALM) { show(); return; }
+    setTimeout(() => { if (!r.isConnected) return; i.classList.add('shake'); sm.textContent = 'Đang mở hộp…'; tone(300, .05, 'square', .03, .8); tone(340, .05, 'square', .03, .8, .2); tone(320, .05, 'square', .03, .8, .4); setTimeout(() => r.isConnected && show(), 800); }, 250 + k * 500);
+  });
+}
+function missResults(dead) {
+  if (!MS.list.length) return '';
+  const n = MS.list.filter(q => q.done).length;
+  return `<div class="mres"><div class="mrh"><b>Nhiệm vụ ${n}/${MS.list.length}</b><span class="${!dead && G.missM < 0 ? 'neg' : ''}">${dead ? 'Bị nuốt nên không được cộng' : G.missM ? `${G.missM > 0 ? '+' : '−'}${fmtBig(Math.abs(G.missM))} m` : 'Chưa xong nhiệm vụ nào'}</span></div>
+    ${MS.list.map(q => { const bet = !dead && !q.done && MISS_PEN[q.tier];
+      if (q.quantum) return `<div class="mrow qrow" data-q="${q.done ? 'alive' : 'empty'}" data-n="${q.have}"><i class="qbox">${QBOX}</i><span>${q.text.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}<small>Hộp chưa mở…</small></span><em>${TIER[q.tier]}</em></div>`;
+      return `<div class="mrow ${q.done ? 'done' : bet ? 'lost' : ''}"><i>${q.done ? '✓' : bet ? '✕' : '·'}</i><span>${q.text.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';')}${q.quantum ? `<small>Mở hộp: ${q.done ? 'mèo vẫn ổn' : 'hộp trống'}, đã nuốt ${q.have} con</small>` : q.type === 'vegan' && q.victim ? `<small>Đã lỡ nuốt ${lc1(q.victim)}</small>` : q.secret ? '<small>Từ Bí mật của Replica</small>' : q.type === 'replica' ? '<small>Chưa kịp đồng bộ</small>' : q.type === 'lands' ? `<small>${q.short.map((n, k) => (q.got.includes(q.labels[k]) ? '✓ ' : '') + n).join(' · ')}</small>` : bet ? `<small>${pick(['Dám chọn mà chưa dám làm!', 'Cược thua rồi, ván sau gỡ nhé!', 'Khó thật đấy nhỉ?'])}</small>` : ''}</span><em>${bet ? `−${fmtBig(MISS_PEN[q.tier])} m` : TIER[q.tier]}</em></div>`; }).join('')}</div>`;
 }
 /* ---------------- first-time tutorial: how to move, eat and dash. Once, skippable, the clock does not run ---------------- */
 const tutEl = $('#tut'), handEl = $('#tutHand');
@@ -2077,33 +2373,65 @@ const TUT = () => [
   {k: 'Di chuyển', t: DESK ? '<b>WASD</b> hoặc <b>phím mũi tên</b> để lăn. Lăn tới món có vòng sáng nhé.' : CTL === 'tap' ? '<b>Chạm</b> vào món có vòng sáng. Bóng sẽ tự lăn tới và nuốt nó.' : '<b>Kéo nhẹ</b> về phía món có vòng sáng để lăn tới đó.', done: () => B.eaten >= 1},
   {k: 'Nuốt để lớn', t: 'Nuốt thêm <b>5 món nhỏ hơn bạn</b>. Đồ to hơn sẽ chặn bạn lại.' + (!DESK && CTL === 'tap' ? ' Bóng chỉ tự ăn tiếp 2 món, sau đó bạn chạm tiếp.' : ''), done: s => B.eaten - s.e0 >= 5},
   {k: 'Lướt', t: DESK ? 'Bấm <b>Space</b> để lướt thật nhanh.' : '<b>Chạm 2 lần</b> hoặc bấm nút <b>⚡</b> để lướt thật nhanh.', done: () => B.dash > 0},
-  {k: 'Sẵn sàng!', t: 'Nuốt liên tục để vào <b>Chế độ cuồng</b>, né Cache to hơn. Bạn có <b>' + DUR + ' giây</b>!', done: () => false, last: true}
+  {k: 'Nuốt Cache đối thủ', t: 'Cache có nhãn <span class="ttag prey">ĂN ĐƯỢC</span> nhỏ hơn bạn. <b>Lăn vào nuốt nó!</b>', limit: 25,
+    enter: s => { s.rv = tutRival(0, .55, 3); }, done: s => !s.rv || !s.rv.alive, hand: s => s.rv && s.rv.alive && screenOf(s.rv.x, s.rv.r, s.rv.z)},
+  {k: 'Bị cắn? Cắn trả!', t: 'Cache có nhãn <span class="ttag danger">NÉ!</span> to hơn bạn: chạm vào là bị cắn, rơi đồ. Nó đang tới kìa!', limit: 50,
+    enter: s => { s.rv = tutRival(2, 1.35, 4); s.ph = 'come'; s.b0 = G.bites || 0; G.rage = 0; G.rageAt = 0; G.counters = 0; },
+    tick: s => { const T = s.rv; if (!T || !T.alive) { s.ph = 'run'; }
+      if (s.ph === 'come') { const dx = B.x - T.x, dz = B.z - T.z, d = Math.hypot(dx, dz) || 1; T.vx = dx / d * 3.2; T.vz = dz / d * 3.2;   // it rolls at you...
+        if ((G.bites || 0) > s.b0 || G.clock - s.t0 > 9) { if ((G.bites || 0) <= s.b0) bitten(T, 'light'); s.ph = 'pay'; s.tp = G.clock; T.tired = 99;   // ...bites (or we let it, if you kept away)
+          tutText(DESK ? 'Bị cắn thì tích <b>Cay</b>. Giờ <b>lăn về phía Cache Tím rồi bấm Space</b> để lướt vào cắn trả!' : 'Bị cắn thì tích <b>Cay</b>, nút lướt có <b>viền đỏ</b>. <b>Lăn về phía Cache Tím rồi bấm lướt</b> để cắn trả!'); } }
+      else if (s.ph === 'pay') { T.vx = T.vz = 0; if ((G.counters || 0) > 0 || G.clock - s.tp > 22) { s.ph = 'run'; } }   // it waits for your payback
+      if (s.ph === 'run' && !s.tr) { s.tr = G.clock; if (T) { T.vx = T.vz = 0; } s.big = tutRival(3, 2.3, 5, true);
+        tutText('Còn Cache có nhãn <span class="ttag deadly">CHẠY!</span> to gấp đôi bạn: <b>tránh thật xa</b>, chạm vào là bị nuốt!'); } },
+    done: s => s.tr && G.clock - s.tr > 4.5,
+    hand: s => { if (s.ph !== 'pay' || DESK) return null; const r = $('#dashBtn').getBoundingClientRect(); return r.width ? [r.left + r.width / 2, r.top + r.height / 2 + 10] : null; }},
+  {k: 'Sẵn sàng!', t: 'Nuốt liên tục để vào <b>Chế độ cuồng</b>, lớn càng nhanh càng tốt. Bạn có <b>' + DUR + ' giây</b>!', done: () => false, last: true}
 ];
-const tut = {on: false, step: 0, s: {}, tgt: null, steps: []};
+const tut = {on: false, step: 0, s: {}, tgt: null, steps: [], meet: false};
+const tutText = h => { tutEl.querySelector('p').innerHTML = h; tutEl.classList.remove('pop'); void tutEl.offsetWidth; tutEl.classList.add('pop'); };
+// bring one rival in for a lesson: the given size next to you, in front of the camera; the others stay out of it
+function tutRival(k, q, dist, keep) {
+  const rv = rivals.find(r => r.k === k); if (!rv) return null;
+  rivals.forEach(r => { if (r !== rv && !(keep && !r.tutOff && r.alive)) r.tutOff = true; }); rv.tutOff = false;
+  if (!rv.alive) return null; rv.rT = rv.r = Math.max(.12, B.r * q); rv.vx = rv.vz = 0; rv.tired = 99; rv.goal = null;
+  // somewhere you can see it: below the ball (the lesson card sits on top), not under the dash button
+  const W = innerWidth, H = innerHeight; let best = null;
+  for (const f of [1, .8, .6, .45, .3]) for (const da of [0, .5, -.5, 1, -1, 1.4, -1.4]) {
+    const a = G.camYaw + da + (k === 3 ? .7 : k === 2 ? -.3 : .2), d = B.r + rv.r + dist * f, x = B.x + Math.sin(a) * d, z = B.z + Math.cos(a) * d, [sx, sy] = screenOf(x, rv.r, z);
+    if (sx > 50 && sx < W - 50 && sy > H * .42 && sy < H - 170) { best = [x, z]; break; } }
+  if (!best) { const a = G.camYaw + .3, d = B.r + rv.r + 1; best = [B.x + Math.sin(a) * d, B.z + Math.cos(a) * d]; }
+  [rv.x, rv.z] = best;
+  $('#tags').hidden = false; tut.meet = true; return rv;
+}
 function startTutorial() {
   ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); resetBalls(); updateCamera(0, true);
   Object.assign(G, {t: DUR, mode: 'play', tut: true, ended: 0, slow: 0}); seek.on = false; hudKey = ''; hud(); $('#hud').classList.remove('off'); $('#tags').hidden = true; $('#hint').hidden = true;
-  tut.on = true; tut.steps = TUT(); tutStep(0); tutEl.hidden = false;
+  tut.on = true; tut.meet = false; tut.steps = TUT(); rivals.forEach(r => { r.tutOff = true; }); tutStep(0); tutEl.hidden = false;
 }
 function tutStep(n) {
-  tut.step = n; const st = tut.steps[n]; tut.s = {e0: B.eaten}; tut.tgt = null;
+  tut.step = n; const st = tut.steps[n]; tut.s = {e0: B.eaten, t0: G.clock}; tut.tgt = null;
   tutEl.querySelector('.tk').textContent = `${n + 1}/${tut.steps.length} · ${st.k}`; tutEl.querySelector('p').innerHTML = st.t;
   tutEl.querySelector('.dots').innerHTML = tut.steps.map((_, k) => `<i class="${k < n ? 'ok' : k === n ? 'on' : ''}"></i>`).join('');
-  const go = tutEl.querySelector('.go'); go.hidden = !st.last; tutEl.querySelector('.skip').hidden = !!st.last;
+  const go = tutEl.querySelector('.go'); go.hidden = !st.last && !st.info; go.textContent = st.info ? 'Hiểu rồi' : `Bắt đầu ${DUR} giây`; tutEl.querySelector('.skip').hidden = !!st.last;
   tutEl.classList.remove('pop'); void tutEl.offsetWidth; tutEl.classList.add('pop');
   if (n) { sfx.level(); sparkleAt3D(1); }
+  if (st.enter) st.enter(tut.s);
 }
 function tutTick() {
   if (!tut.on) return; const st = tut.steps[tut.step];
-  if (st.done(tut.s)) { tutStep(tut.step + 1); return; }
+  if (st.tick) st.tick(tut.s);
+  if (st.done(tut.s) || (st.limit && G.clock - tut.s.t0 > st.limit)) { tutStep(tut.step + 1); return; }   // never stuck: a lesson moves on by itself after a while
   // step 1: point at one small thing close by
   if (tut.step === 0) {
     if (!tut.tgt || !tut.tgt.alive) { let bd = 1e9; tut.tgt = null; forNear(B.x, B.z, 6, o => { if (!o.alive || o.s > B.r * EAT) return; const d = Math.hypot(o.x - B.x, o.z - B.z); if (d > 1.6 && d < bd) { bd = d; tut.tgt = o; } }); }
     if (tut.tgt) { const [x, y] = screenOf(tut.tgt.x, 0, tut.tgt.z); handEl.hidden = false; handEl.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`; } else handEl.hidden = true;
-  } else handEl.hidden = true;
+  } else if (st.hand) { const p = st.hand(tut.s); if (p) { handEl.hidden = false; handEl.style.transform = `translate(${p[0].toFixed(0)}px,${p[1].toFixed(0)}px)`; } else handEl.hidden = true; }
+  else handEl.hidden = true;
 }
-function endTutorial() { tut.on = false; G.tut = false; tutEl.hidden = true; handEl.hidden = true; }
-tutEl.querySelector('.skip').onclick = tutEl.querySelector('.go').onclick = () => { store.set('tut', true); startGame(); };
+function endTutorial() { tut.on = false; tut.meet = false; G.tut = false; tutEl.hidden = true; handEl.hidden = true; }
+tutEl.querySelector('.skip').onclick = () => { store.set('tut', true); startGame(); };
+tutEl.querySelector('.go').onclick = () => { const st = tut.steps[tut.step]; if (st && st.info) tutStep(tut.step + 1); else { store.set('tut', true); startGame(); } };   // the read-only steps move on with a tap
 
 function pause() {
   if (G.mode !== 'play') return; G.mode = 'pause'; input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; jid = null;
@@ -2191,7 +2519,7 @@ function endCineCleanup() {
    just hidden. Leaving it rebuilds the city, so the next game starts exactly as it always does. */
 const EX = {on: false};
 const exSpots = () => [['Quảng trường MoMo', 'momo'], ['Tháp Primary', 'primary'], ['Heo đất', 'pigM'], ['Ví MoMo', 'walletM']]
-  .map(([n, id]) => { const o = city.landmarks.find(l => l.k.id === id); return o && {n, x: o.x, z: o.z, d: 22 + o.s * 5}; }).filter(Boolean)
+  .map(([n, id]) => { const o = city.landmarks.find(l => l.k.id === id); return o && {n, id, x: o.x, z: o.z, d: 22 + o.s * 5}; }).filter(Boolean)
   .concat([{n: 'Hồ nước', x: LAKE.x - 6, z: 0, d: 70}, {n: 'Ruộng bậc thang', x: -(IN + 20), z: 0, d: 60}]);
 const exPitch = d => .62 + (1.15 - .62) * Math.min(1, Math.max(0, (d - 6) / 120));   // low over the street close up, more of a map from high up
 const EX_DMIN = 5, EX_DMAX = LITE ? 140 : 230, EX_ROAM = IN + 30;
@@ -2204,20 +2532,21 @@ function explore() {
   const sp = exSpots()[0] || {x: 0, z: 0, d: 40};
   Object.assign(EX, {x: sp.x, z: sp.z, d: sp.d, yaw: G.camYaw, gx: sp.x, gz: sp.z, gd: sp.d, gyaw: G.camYaw, fly: null, pts: new Map(), keys: new Set(), pick: null, pickT: 0});
   const ui = document.createElement('div'); ui.id = 'exUI';
-  ui.innerHTML = `<button class="exBack" id="exBack">← Màn chính</button><div class="exHint">${DESK ? 'Kéo để di chuyển · lăn chuột để phóng to · chuột phải để xoay · nháy đúp để bay tới' : 'Kéo để di chuyển · chụm 2 ngón để phóng to, xoay · chạm 2 lần để bay tới'}</div>
-    <div class="exSpots">${exSpots().map((p, i) => `<button data-i="${i}">${p.n}</button>`).join('')}</div><div class="exTag" id="exTag" hidden></div>
-    <button class="exCollBtn" id="exCollBtn">${MINI.book}Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b></button><div class="exToast" id="exToast" hidden></div>`;
+  ui.innerHTML = `<button class="exBack" id="exBack">← Màn chính</button><div class="exHint">${DESK ? 'Kéo để di chuyển · lăn chuột để phóng to · chuột phải để xoay · nháy đúp để bay tới' : 'Kéo để di chuyển · chụm 2 ngón để phóng to, xoay · chạm 2 lần để bay tới'}<br>Chạm vào toà MoMo, tháp Primary… để xem bí mật</div>
+    <div class="exSpots">${exSpots().map((p, i) => `<button data-i="${i}"${p.id && SECRETS[p.id] && !secretDone(p.id) ? ' class="unread"' : ''}>${p.n}</button>`).join('')}</div><div class="exSecret" id="exSecret" hidden></div><div class="exPoint off" id="exPoint"><span>Chạm vào đây để xem bí mật</span></div><div class="exTag" id="exTag" hidden></div>
+    <button class="exCollBtn" id="exCollBtn">${MINI.book}Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b></button><button class="exSlotBtn" id="exSlotBtn">${SLOT_IC}Quay sự kiện</button><div class="exSlot" id="exSlot" hidden>${slotHTML('', '✦ Sự kiện ✦')}</div><div class="exToast" id="exToast" hidden></div>`;
   document.body.appendChild(ui); EX.ui = ui; exEvStart();
-  $('#exBack').onclick = exitExplore; $('#exCollBtn').onclick = collOpen;
-  ui.querySelectorAll('.exSpots button').forEach(b => b.onclick = () => { const p = exSpots()[+b.dataset.i]; exFly(p.x, p.z, p.d); });
+  $('#exBack').onclick = exitExplore; $('#exCollBtn').onclick = collOpen; $('#exSlotBtn').onclick = exSlot;
+  ui.querySelectorAll('.exSpots button').forEach(b => b.onclick = () => { const p = exSpots()[+b.dataset.i]; exFly(p.x, p.z, p.d); EX.flyPoint = p.id && SECRETS[p.id] ? city.landmarks.find(l => l.k.id === p.id) : null; });   // landing on a landmark points at it
   setTimeout(() => ui.classList.add('in'), 30); setTimeout(() => { const h = ui.querySelector('.exHint'); if (h) h.classList.add('gone'); }, 6000);   // the hint steps aside after a while
 }
 function exitExplore() {
+  EX.slotBusy = false; EX.track = null;
   if (!EX.on) return; EX.on = false; EX.ui && EX.ui.remove(); exEvStop(); document.body.classList.remove('explore');
   if (TERR) TERR.receiveShadow = !LITE; sun.shadow.bias = -.0006; camera.near = .3; camera.far = 500; camera.updateProjectionMatrix();
   buildCity(); resetBalls(); title();                                                    // a fresh city for the next game
 }
-function exFly(x, z, d, o = null) { EX.flyPick = o; EX.fly = {x0: EX.gx, z0: EX.gz, d0: EX.gd, x1: x, z1: z, d1: Math.min(EX_DMAX, Math.max(EX_DMIN, d)), t: 0}; EX.pick = null; }
+function exFly(x, z, d, o = null) { EX.flyPick = o; EX.flyPoint = null; EX.point = null; secretClose(); EX.fly = {x0: EX.gx, z0: EX.gz, d0: EX.gd, x1: x, z1: z, d1: Math.min(EX_DMAX, Math.max(EX_DMIN, d)), t: 0}; EX.pick = null; }
 const exClamp = () => { EX.gx = Math.max(-EX_ROAM, Math.min(EX_ROAM, EX.gx)); EX.gz = Math.max(-EX_ROAM, Math.min(EX_ROAM, EX.gz)); EX.gd = Math.max(EX_DMIN, Math.min(EX_DMAX, EX.gd)); };
 const exGround = (sx, sy) => { _ndc.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); _ray.setFromCamera(_ndc, camera); return _ray.ray.intersectPlane(_gp, _hit) ? [_hit.x, _hit.z] : null; };
 const exPlace = (x, z, d, yaw) => { const p = exPitch(d); camera.position.set(x + Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, z + Math.cos(yaw) * Math.cos(p) * d); camera.lookAt(x, 0, z); camera.updateMatrixWorld(); };
@@ -2228,10 +2557,12 @@ function exUpdate(dt) {
   // keys: WASD / arrows move, Q E turn, + - zoom
   const k = EX.keys, sp = EX.gd * 1.1 * dt, fx = -Math.sin(EX.yaw), fz = -Math.cos(EX.yaw), rx = Math.cos(EX.yaw), rz = -Math.sin(EX.yaw);
   const mf = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0), mr = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
-  if (mf || mr) { EX.gx += (fx * mf + rx * mr) * sp; EX.gz += (fz * mf + rz * mr) * sp; EX.fly = null; }
+  if (mf || mr) { EX.gx += (fx * mf + rx * mr) * sp; EX.gz += (fz * mf + rz * mr) * sp; EX.fly = null; EX.track = null; }
   if (k.has('q')) EX.gyaw -= dt * 1.4; if (k.has('e')) EX.gyaw += dt * 1.4;
   if (k.has('+') || k.has('=')) EX.gd *= 1 - dt * 1.2; if (k.has('-')) EX.gd *= 1 + dt * 1.2;
-  if (EX.fly) { const f = EX.fly; f.t = Math.min(1, f.t + dt / 1.2); const e = easeIO(f.t); EX.gx = f.x0 + (f.x1 - f.x0) * e; EX.gz = f.z0 + (f.z1 - f.z0) * e; EX.gd = f.d0 * Math.pow(f.d1 / f.d0, e); if (f.t >= 1) { EX.fly = null; if (EX.flyPick && EX.flyPick.alive) exShowTag(EX.flyPick, false); EX.flyPick = null; } }
+  if (EX.fly) { const f = EX.fly; f.t = Math.min(1, f.t + dt / 1.2); const e = easeIO(f.t); EX.gx = f.x0 + (f.x1 - f.x0) * e; EX.gz = f.z0 + (f.z1 - f.z0) * e; EX.gd = f.d0 * Math.pow(f.d1 / f.d0, e); if (f.t >= 1) { EX.fly = null; if (EX.flyPick && EX.flyPick.alive) exShowTag(EX.flyPick, false); EX.flyPick = null; if (EX.flyPoint) { EX.point = {o: EX.flyPoint, t: 6}; EX.flyPoint = null; } } }
+  { const sb = $('#exSlotBtn'); if (sb) sb.classList.toggle('busy', !!(EX.slotBusy || EXE.jam || EXE.ev)); }
+  if (EX.track) { const p = EX.track.at(); if (!p || (EX.track.t -= dt) <= 0) EX.track = null; else if (!EX.fly) { const a = Math.min(1, dt * 3); EX.gx += (p[0] - EX.gx) * a; EX.gz += (p[1] - EX.gz) * a; } }
   exClamp();
   const a = Math.min(1, dt * 12); EX.x += (EX.gx - EX.x) * a; EX.z += (EX.gz - EX.z) * a; EX.d += (EX.gd - EX.d) * a; EX.yaw += (EX.gyaw - EX.yaw) * a;
   exPlace(EX.x, EX.z, EX.d, EX.yaw);
@@ -2242,6 +2573,12 @@ function exUpdate(dt) {
   sun.position.set(EX.x - 10 - d * .3, 30 + d * .5, EX.z + 7 + d * .2); sun.target.position.set(EX.x, 0, EX.z);
   const sz = Math.min(H + 8, Math.max(14, d * .6)), sc = sun.shadow.camera; if (Math.abs(sc.right - sz) > sz * .05) { sc.left = -sz; sc.right = sz; sc.top = sz; sc.bottom = -sz; sc.far = 120 + d * 2; sc.updateProjectionMatrix(); sun.shadow.normalBias = .02 + sz * .0015; }
   // the name tag follows what you tapped
+  { const pt = $('#exPoint'), P = EX.point; let show = false;
+    if (P) { P.t -= dt; if (P.t <= 0 || (EX.secret && EX.secret.o === P.o)) EX.point = null;
+      else { const top = P.o.k.h * P.o.sc * .87, behind = _v.set(P.o.x, top, P.o.z).applyMatrix4(camera.matrixWorldInverse).z > -camera.near;   // (screenOf reuses _v)
+        const [x, y] = screenOf(P.o.x, top, P.o.z); show = !behind && x > 0 && x < innerWidth && y > 0 && y < innerHeight;
+        if (show) pt.style.transform = `translate(${Math.min(innerWidth - 120, Math.max(120, x)).toFixed(0)}px,${Math.max(60, y - 20).toFixed(0)}px) translate(-50%,-100%)`; } }
+    if (pt) pt.classList.toggle('off', !show); }
   const tag = $('#exTag'); if (tag) { const o = EX.pick; EX.pickT -= dt;
     if (!o || EX.pickT <= 0 || !o.alive) { tag.hidden = true; EX.pick = null; }
     else { const [x, y] = screenOf(o.x, o.k.h * o.sc + .3, o.z); _v.set(o.x, o.k.h * o.sc, o.z).applyMatrix4(camera.matrixWorldInverse);
@@ -2280,16 +2617,58 @@ function exPickAt(sx, sy) {
   };
   forNear(g[0], g[1], R, test);
   for (const o of city.movers) if (Math.abs(o.x - g[0]) < R && Math.abs(o.z - g[1]) < R) test(o);   // cars and walkers move about and are not in the grid
-  const tag = $('#exTag'); if (!best || !tag) { EX.pick = null; return; }
+  const tag = $('#exTag'); if (!best || !tag) { EX.pick = null; secretClose(); return; }
   exShowTag(best, true);
 }
 function exShowTag(best, talk) {
   const tag = $('#exTag'); if (!tag) return;
+  if (SECRETS[best.k.id]) { tag.hidden = true; EX.pick = null; secretOpen(best); return; }   // a landmark: its secret card
+  secretClose();
   const l = best.k.label, st = !COLL_ALL.includes(l) || best.k.landmark ? '<small class="lm">Công trình đặc biệt</small>' : coll.has(l) ? '<small class="ok">✓ Đã có trong bộ sưu tập</small>' : '<small>Chưa có trong bộ sưu tập</small>';
   const lines = talk && (SAY[best.k.id] || SAY_CAT[best.k.cat]), fresh = lines && lines.filter(t => t !== EX.said), say = fresh && fresh.length && Math.random() < .7 ? pick(fresh) : null;
   tag.className = 'exTag' + (say ? ' talk' : ''); tag.innerHTML = `${say ? '<q></q>' : ''}<b></b>${st}`; tag.querySelector('b').textContent = l; if (say) { tag.querySelector('q').textContent = say; EX.said = say; }
   EX.pick = best; EX.pickT = say ? 4.5 : 3.5; buzz(8); tone(990, .05, 'triangle', .05); if (say) setTimeout(() => tone(1320, .05, 'triangle', .04), 70);
 }
+// ---- secrets of the landmarks (explore only): tap MoMo, Primary, the giant piggy bank or the wallet for a short note from
+// the event's approved copy (TECHDAY '26 toolkit), with a link to TechDay or MoMo Career. A sparkle marks what is still unread.
+const SECRETS = {
+  momo: {name: 'Imagine The Future Workspace', sub: 'Human centered ✦ AI powered', cta: ['Tìm hiểu TechDay', 'https://techday.momo.vn/'], items: [
+    'MoMo đã và đang kết hợp trí tuệ nhân tạo (AI) với sự thấu hiểu con người để tạo ra những sản phẩm phục vụ hàng triệu người dùng.',
+    'AI rất mạnh, nhưng nếu không có sự thấu hiểu và đồng cảm của con người dẫn đường, AI khó trở thành giải pháp thực sự hữu ích. MoMo tin rằng, những giải pháp thực sự có giá trị chỉ ra đời khi công nghệ và con người cùng song hành.']},
+  primary: {name: 'Tech Contest', cta: ['Đăng ký thi', 'https://techday.momo.vn/'], items: [
+    'Lần đầu tiên, cuộc thi công nghệ của MoMo mở rộng cho sinh viên, với mục tiêu tìm kiếm những giải pháp mới ứng dụng AI để kiến tạo nơi làm việc tương lai.',
+    ['Sân chơi về công nghệ và AI dành cho sinh viên', 'Giải những bài toán thực tế của MoMo, với cơ hội đưa sản phẩm đến tay người dùng thật trên ứng dụng MoMo'],
+    'Ba đội xuất sắc nhất nhận giải thưởng tiền mặt lên tới 50tr và tấm vé vào thẳng vòng phỏng vấn với Ban lãnh đạo của chương trình MoMo Talent 2027.']},
+  pigM: {name: 'TechDay', cta: ['Tìm hiểu TechDay', 'https://techday.momo.vn/'], items: [
+    'Cơ hội để các bạn trẻ đam mê công nghệ bước vào “hậu trường” của MoMo, khám phá cách MoMo ứng dụng AI để tạo ra những sản phẩm tài chính phục vụ hàng triệu người dùng.',
+    ['Nghe chia sẻ từ những người dẫn đầu trong ngành công nghệ tại VN', 'Trò chuyện “thật” về sự nghiệp và nơi làm việc tương lai trong thời đại AI', 'Trải nghiệm trực tiếp những ứng dụng công nghệ chưa từng thấy']]},
+  walletM: {name: 'MoMo Talent 2027', cta: ['Ứng tuyển trên MoMo Career', 'https://momo.careers/'], items: [
+    'Bệ phóng giúp các bạn trẻ mới tốt nghiệp bước vào nơi làm việc tương lai ngay từ hôm nay, nơi các bạn được trao cơ hội làm chủ AI và từng bước trở thành thế hệ lãnh đạo tiếp theo của MoMo.',
+    ['Được đào tạo bài bản ngay từ bước đầu sự nghiệp', 'Làm việc và được kèm cặp trực tiếp bởi các chuyên gia trong ngành', 'Lộ trình thăng tiến nhanh', 'Được tham gia các dự án ứng dụng AI phục vụ hàng triệu người dùng']]}
+};
+const SECRET_IDS = Object.entries(SECRETS).flatMap(([id, s]) => s.items.map((_, i) => id + ':' + i));
+const secretRead = new Set(store.get('secrets', []).filter(k => SECRET_IDS.includes(k)));
+const secretDone = id => SECRETS[id].items.every((_, i) => secretRead.has(id + ':' + i));
+const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5-4.6.6-6.9 2.9-7.5 7.5-.6-4.6-2.9-6.9-7.5-7.5 4.6-.6 6.9-2.9 7.5-7.5Z" fill="currentColor"/><circle cx="19" cy="18.5" r="1.6" fill="currentColor"/></svg>';
+function secretOpen(o, step = 0) {
+  const el = $('#exSecret'); if (!el) return; const S = SECRETS[o.k.id], n = S.items.length;
+  let i = EX.secret && EX.secret.o === o ? (EX.secret.i + step + n) % n : S.items.findIndex((_, k) => !secretRead.has(o.k.id + ':' + k)); if (i < 0) i = 0;
+  EX.secret = {o, i}; const fresh = !secretRead.has(o.k.id + ':' + i); secretRead.add(o.k.id + ':' + i); store.set('secrets', [...secretRead]);
+  const all = secretRead.size === SECRET_IDS.length, it = S.items[i], l = o.k.label, st = coll.has(l) ? '<span class="ok">✓ Đã có trong bộ sưu tập</span>' : '<span>Chưa có trong bộ sưu tập</span>';
+  el.innerHTML = `<div class="esTop"><span class="esK">${SPARK}Bí mật · <b></b></span><button class="esX" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <h3></h3>${S.sub ? '<div class="esSub"></div>' : ''}<div class="esBody"></div>
+    ${all && fresh ? '<div class="esAll">Bạn đã khám phá hết bí mật của thành phố! Cả ba hoạt động Tech Contest · TechDay · MoMo Talent 2027 có tại techday.momo.vn</div>' : ''}
+    <div class="esFoot"><span class="esN">${st} · Bí mật ${secretRead.size}/${SECRET_IDS.length}</span><div>${n > 1 ? `<button class="esNext">Tiếp ${i + 1}/${n}</button>` : ''}<a class="esCta" target="_blank" rel="noopener"></a></div></div>`;
+  el.querySelector('.esK b').textContent = l; el.querySelector('h3').textContent = S.name; if (S.sub) el.querySelector('.esSub').textContent = S.sub;
+  const body = el.querySelector('.esBody');
+  if (Array.isArray(it)) { const ul = document.createElement('ul'); it.forEach(t => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }); body.appendChild(ul); } else { const p = document.createElement('p'); p.textContent = it; body.appendChild(p); }
+  const a = el.querySelector('.esCta'); a.textContent = S.cta[0]; a.href = S.cta[1];
+  el.querySelector('.esX').onclick = secretClose; const nx = el.querySelector('.esNext'); if (nx) nx.onclick = () => secretOpen(o, 1);
+  const wasOpen = !el.hidden; el.hidden = false; if (!wasOpen) { el.classList.remove('in'); void el.offsetWidth; } el.classList.add('in');
+  EX.ui.querySelectorAll('.exSpots button').forEach(b => { const p = exSpots()[+b.dataset.i]; b.classList.toggle('unread', !!(p && p.id && SECRETS[p.id] && !secretDone(p.id))); });
+  buzz(8); if (fresh) { tone(1319, .06, 'triangle', .05); tone(1760, .08, 'triangle', .04, 1, .07); } else tone(990, .05, 'triangle', .05);
+}
+function secretClose() { const el = $('#exSecret'); if (el) el.hidden = true; if (EX) EX.secret = null; }
 // random happenings, only while exploring. For now: a car breaks down mid-street and the traffic queues up behind it.
 // Once it has been out of sight for a while the car is sorted out and the road clears.
 const EXE = {next: 0, jam: null, g: null};
@@ -2542,7 +2921,7 @@ function thumbPump() {
   if (THUMB.queue.length) THUMB.raf = requestAnimationFrame(thumbPump);
 }
 function collOpen() {
-  if (!EX.on || EX.sheet) return; EX.keys.clear();
+  if (!EX.on || EX.sheet) return; secretClose(); EX.keys.clear();
   const gs = collGroups(), n = coll.size, all = COLL_ALL.length, sh = document.createElement('div'); sh.className = 'exColl'; sh.id = 'exColl';
   sh.innerHTML = `<div class="ecCard" role="dialog" aria-label="Bộ sưu tập"><div class="ecHead"><div><b>Bộ sưu tập</b><small>Đã nuốt <b>${n}</b>/${all} món trong game chính</small></div><button class="ecX" id="ecX" aria-label="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
     <div class="ecBar"><i style="width:${(n / all * 100).toFixed(1)}%"></i></div>
@@ -2563,6 +2942,43 @@ function collOpen() {
   requestAnimationFrame(() => sh.classList.add('in')); if (!THUMB.raf) THUMB.raf = requestAnimationFrame(thumbPump); tone(880, .05, 'triangle', .04);
 }
 function collClose() { const sh = EX.sheet; if (!sh) return; EX.sheet = null; sh._io && sh._io.disconnect(); THUMB.queue.length = 0; EX.ui && EX.ui.classList.remove('sheet'); sh.classList.remove('in'); setTimeout(() => sh.remove(), 220); }
+// the event slot machine (explore only): spin, and one of the street events happens right here, in view
+const SLOT_IC = '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 8.5v7M15.5 8.5v7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const EX_SLOT = [[exJamBegin, 'Siêu xe dở chứng'], [exSirenBegin, 'Xe cứu thương'], [exChicksBegin, 'Đàn gà con qua đường'], [exChaseBegin, 'Chó đuổi mèo'], [exMobBegin, 'Flashmob'], [exIceBegin, 'Xe kem']];
+const exSay = t => { const el = $('#exToast'); if (!el) return; el.textContent = t; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 2400); };
+// where to take the camera so a given event can happen (some need a particular car or dancer in view, all need you fairly low)
+const EX_ANCHOR = {
+  'Siêu xe dở chứng': () => { const o = pick(city.cars.filter(o => o.alive && o.k.cat === 'ô tô' && o.k.id !== 'ambulance')); return o && [o.x, o.z]; },
+  'Flashmob': () => { const o = pick(city.movers.filter(o => o.alive && o.k.id === 'memeTiktok' && !o.mov.ev)); return o && [o.x, o.z]; },
+  'Xe kem': () => { const o = pick(city.cars.filter(o => o.alive && o.k.id === 'icecream' && exPeople(o.x, o.z, 9, 1).length)) || pick(city.cars.filter(o => o.alive && o.k.id === 'icecream')); return o && [o.x, o.z]; },
+  'Chó đuổi mèo': () => { const ls = []; for (let i = 0; i < NC * NC; i++) if (!city.lay.road[i] && N4(i).length === 4 && N4(i).every(j => city.lay.road[j])) ls.push(i); const i = pick(ls); return i != null && [cellX(i % NC), cellX(i / NC | 0)]; },
+};
+async function exSlot() {
+  const sl = $('#exSlot'), slot = sl && sl.querySelector('.sm'); if (!slot || EX.slotBusy) return;
+  if (EXE.jam || EXE.ev) { exSay('Đang có sự kiện rồi, xem đã nhé'); return; }
+  EX.slotBusy = true; EXE.next = Math.max(EXE.next, 20); EX.track = null;
+  clearTimeout(sl._t); sl.classList.remove('out'); sl.hidden = false; slot.classList.remove('won'); const strip = slot.querySelector('.slotStrip'); strip.style.transform = ''; strip.innerHTML = '<div>? ? ?</div>';
+  slot.classList.add('wind'); tone(330, .05, 'square', .03, .8); tone(392, .05, 'square', .03, .8, .14); setTimeout(() => { slot.classList.remove('wind'); if (EX.slotBusy && !slot.classList.contains('spin')) slot.classList.add('idle'); }, 520);
+  // the ones you haven't seen lately come first; the very last one only if nothing else can happen
+  const recent = EX.recent || (EX.recent = []), last = recent[recent.length - 1];
+  const order = exShuf(EX_SLOT.filter(e => e[1] !== last)).sort((a, b) => recent.includes(a[1]) - recent.includes(b[1]));
+  let hit = null; const go = e => { if (!hit && e[0]()) hit = e; return !!hit; };
+  const flyTo = a => new Promise(res => { if (!a || !EX.on) { res(); return; } exFly(a[0], a[1], Math.min(EX.gd, 34)); const t0 = performance.now(); const w = () => (!EX.fly || performance.now() - t0 > 2600) ? res() : setTimeout(w, 80); setTimeout(w, 80); });
+  const anchor = e => EX_ANCHOR[e[1]] ? EX_ANCHOR[e[1]]() : [EX.gx, EX.gz];
+  // here first; if it can't happen here, take the camera where it can (the machine bobs while you fly)
+  let flights = 0;
+  for (const e of order) { if (hit || !EX.on) break; if (go(e)) break; if (EX_ANCHOR[e[1]] && flights < 2) { flights++; await flyTo(anchor(e)); go(e); } }
+  if (!hit) EX_SLOT.some(go);
+  if (!EX.on) { EX.slotBusy = false; return; }
+  slot.classList.remove('idle');
+  const done = () => { EX.slotBusy = false; sl._t = setTimeout(() => { sl.classList.add('out'); sl._t = setTimeout(() => { sl.hidden = true; }, 260); }, 1500); };
+  slotSpin(slot, hit ? hit[1] : 'Yên ắng quá…', EX_SLOT.map(e => e[1]), done);
+  if (!hit) { exSay('Chỗ này yên ắng quá, bay thấp xuống hoặc sang khu khác rồi quay lại nhé'); return; }
+  recent.push(hit[1]); if (recent.length > 3) recent.shift();
+  // fly down to it and keep it in frame for a few seconds (some of them move)
+  const at = EXE.jam ? (o => () => o.alive && [o.x, o.z])(EXE.jam.o) : (E => () => EXE.ev === E && E.at())(EXE.ev), p0 = at();
+  if (p0) { exFly(p0[0], p0[1], Math.min(EX.gd, 24)); EX.track = {at, t: 8}; }
+}
 function collGo(k) {
   let best = null, bd = 1e9; const cx = EX.gx, cz = EX.gz;
   for (const o of city.objs) if (o.alive && o.k.label === k.label) { const d = Math.hypot(o.x - cx, o.z - cz); if (d < bd) { bd = d; best = o; } }
@@ -2575,11 +2991,11 @@ function collGo(k) {
   const two = () => { const v = [...EX.pts.values()]; return v.length >= 2 ? {mx: (v[0].x + v[1].x) / 2, my: (v[0].y + v[1].y) / 2, d: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y), a: Math.atan2(v[1].y - v[0].y, v[1].x - v[0].x)} : null; };
   const pan = (dx, dy) => { const k = EX.d * 2 * Math.tan(camera.fov * Math.PI / 360) / innerHeight, p = exPitch(EX.d);
     const fx = -Math.sin(EX.yaw), fz = -Math.cos(EX.yaw), rx = Math.cos(EX.yaw), rz = -Math.sin(EX.yaw);
-    EX.gx += (-rx * dx + fx * dy / Math.sin(p)) * k; EX.gz += (-rz * dx + fz * dy / Math.sin(p)) * k; EX.fly = null; };
+    EX.gx += (-rx * dx + fx * dy / Math.sin(p)) * k; EX.gz += (-rz * dx + fz * dy / Math.sin(p)) * k; EX.fly = null; EX.track = null; };
   cv.addEventListener('pointerdown', e => { if (!EX.on) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (err) {}
     EX.pts.set(e.pointerId, {x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now(), btn: e.button}); EX.g2 = two(); });
   cv.addEventListener('pointermove', e => { if (!EX.on) return; const p = EX.pts.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-    if (EX.pts.size >= 2) { const g = two(), g0 = EX.g2; if (g && g0) { EX.gd *= g0.d / Math.max(10, g.d); EX.gyaw -= g.a - g0.a; pan(g.mx - g0.mx, g.my - g0.my); EX.fly = null; } EX.g2 = g; }
+    if (EX.pts.size >= 2) { const g = two(), g0 = EX.g2; if (g && g0) { EX.gd *= g0.d / Math.max(10, g.d); EX.gyaw -= g.a - g0.a; pan(g.mx - g0.mx, g.my - g0.my); EX.fly = null; EX.track = null; } EX.g2 = g; }
     else if (p.btn === 2 || e.shiftKey) EX.gyaw -= dx * .006; else pan(dx, dy); });
   const up = e => { if (!EX.on) return; const p = EX.pts.get(e.pointerId); EX.pts.delete(e.pointerId); EX.g2 = two(); if (!p) return;
     if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8 && performance.now() - p.t0 < 350 && p.btn !== 2) {
@@ -2587,7 +3003,7 @@ function collGo(k) {
       if (now - tapAt < 320 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) { const g = exGround(e.clientX, e.clientY); if (g) exFly(g[0], g[1], EX.gd * .5); tapAt = 0; }
       else { tapAt = now; tapX = e.clientX; tapY = e.clientY; exPickAt(e.clientX, e.clientY); } } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', e => { if (!EX.on) return; e.preventDefault(); EX.gd *= Math.exp(e.deltaY * .0012); EX.fly = null; }, {passive: false});
+  cv.addEventListener('wheel', e => { if (!EX.on) return; e.preventDefault(); EX.gd *= Math.exp(e.deltaY * .0012); EX.fly = null; EX.track = null; }, {passive: false});
   cv.addEventListener('contextmenu', e => { if (EX.on) e.preventDefault(); });
   addEventListener('keydown', e => { if (!EX.on) return; const k = e.key.toLowerCase(); if (k === 'escape') { if (EX.sheet) collClose(); else exitExplore(); return; } if (EX.sheet) return; EX.keys.add(k); if (k.startsWith('arrow')) e.preventDefault(); });
   addEventListener('keyup', e => { if (EX.on) EX.keys.delete(e.key.toLowerCase()); });
@@ -2623,15 +3039,19 @@ const QUIZ = [
   {q: 'Giới hạn số lần gửi thông báo cho mỗi người trong một khoảng thời gian gọi là gì?', o: ['Frequency cap', 'Rate of return', 'Cache TTL'], why: 'Gửi quá dày làm khách mệt và tắt thông báo: frequency cap giữ trải nghiệm dễ chịu.'}
 ];
 const QUIZ_M = 1;   // a right answer adds 1 m
+const QUIZ_T = 30;  // seconds before an unanswered question skips itself
 function quiz() {
   const last = store.get('lastq', ''), pool = QUIZ.filter(q => q.q !== last), Q = pick(pool); store.set('lastq', Q.q);
   const order = Q.o.map((o, n) => n).sort(() => Math.random() - .5);
   panel(`<div class="kicker">CÂU HỎI THƯỞNG · ĐÚNG +${QUIZ_M} M</div><h2 class="qh">${Q.q}</h2>
     <div class="quiz">${order.map(n => `<button data-n="${n}"><span>${Q.o[n]}</span></button>`).join('')}</div>
-    <p id="why" class="why"></p><button class="go" id="qNext" hidden>Xem kết quả</button><button class="linkbtn" id="qSkip">Bỏ qua, xem kết quả</button>`);
-  $('#qSkip').onclick = () => cityShot();
+    <p id="why" class="why"></p><button class="go" id="qNext" hidden>Xem kết quả</button><button class="linkbtn" id="qSkip">Bỏ qua, xem kết quả · <b>${QUIZ_T}</b> giây</button>`);
+  // nobody answers in QUIZ_T s (the player walked off): no answer, no bonus, on to the results
+  const sk = $('#qSkip'), cd = sk.querySelector('b'); let left = QUIZ_T;
+  const tick = setInterval(() => { if (!sk.isConnected || sk.hidden) return clearInterval(tick); cd.textContent = --left; if (left <= 0) { clearInterval(tick); cityShot(); } }, 1000);
+  sk.onclick = () => { clearInterval(tick); cityShot(); };
   document.querySelectorAll('.quiz button').forEach(b => b.onclick = () => {
-    const ok = +b.dataset.n === 0; $('#qSkip').hidden = true; b.classList.add('picked');
+    const ok = +b.dataset.n === 0; clearInterval(tick); sk.hidden = true; b.classList.add('picked');
     document.querySelectorAll('.quiz button').forEach(x => {
       x.disabled = true;
       if (+x.dataset.n === 0) { x.classList.add('ok'); x.insertAdjacentHTML('beforeend', '<i class="mk">✓</i>'); }
@@ -2663,14 +3083,82 @@ function wireGift() {
   hb.addEventListener('pointerdown', e => { e.preventDefault(); t0 = performance.now(); raf = requestAnimationFrame(step); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hb.addEventListener(ev, stop)); hb.addEventListener('contextmenu', e => e.preventDefault());
 }
+/* ---------------- a title for this run, drawn on a little slot machine ----------------
+   Just for fun (it never changes the rank or the gift): it reads how you played, the reel spins and stops on it. */
+const TITLE_CAT = {'đồ ăn vặt': 'Thánh ăn vặt', 'thú cưng': 'Kẻ thù của mèo cún', 'hội meme': 'Chúa tể meme', 'ô tô': 'Kẻ thù của kẹt xe', 'xe cộ': 'Ông trùm bãi xe',
+  'nhà': 'Đội giải toả', 'cao ốc': 'Kẻ nuốt chọc trời', 'quán xá': 'Khách quen mọi quán', 'cây cối': 'Kẻ phá vườn', 'bạn đi ké': 'Bạn đồng hành quốc dân',
+  'động vật': 'Bạn của sở thú', 'đồ lặt vặt': 'Thánh nhặt đồ rơi'};
+const TITLE_ALL = [...new Set(Object.values(TITLE_CAT).concat(['Huyền thoại Cache', 'Kẻ nuốt Toà MoMo', 'Thợ săn Cache', 'Ăn miếng trả miếng', 'Bao cát di động', 'Cuồng không phanh',
+  'Cache hit 99,9%', 'Chiến thần nhiệm vụ', 'Tân binh Cache Lăn', 'Bữa trưa của đối thủ']))];
+function runTitle(dead) {
+  if (dead) return `Bữa trưa của ${G.dead.name}`;
+  if (B.cats['toà MoMo']) return 'Kẻ nuốt Toà MoMo';
+  const m = B.rT * M_PER_R, c = [];
+  if (rankOf(m) === 'S') c.push('Huyền thoại Cache');
+  if ((G.rivalsEaten || 0) >= 1) c.push('Thợ săn Cache');
+  if ((G.counters || 0) >= 2) c.push('Ăn miếng trả miếng');
+  if ((G.bites || 0) >= 4) c.push('Bao cát di động');
+  if ((G.fevers || 0) >= 5) c.push('Cuồng không phanh');
+  if ((B.maxCombo || 0) >= 1500) c.push('Cache hit 99,9%');
+  if (MS.list.length >= 2 && MS.list.every(q => q.done)) c.push('Chiến thần nhiệm vụ');
+  const top = Object.entries(B.cats).filter(([k]) => TITLE_CAT[k]).sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= 15) c.push(TITLE_CAT[top[0]]);
+  return c.length ? pick(c) : 'Tân binh Cache Lăn';
+}
+// one line under the title in the popup: why you got it
+function titleWhy(title, dead) {
+  const top = Object.entries(B.cats).sort((a, b) => b[1] - a[1])[0];
+  if (dead) return `Bị ${G.dead.name} nuốt mất trước khi hết giờ`;
+  const W = {'Kẻ nuốt Toà MoMo': 'Nuốt trọn Toà nhà MoMo, công trình to nhất thành phố',
+    'Huyền thoại Cache': `Đạt hạng S với ${fmtBig(B.rT * M_PER_R)} m`, 'Thợ săn Cache': `Nuốt được ${G.rivalsEaten || 0} Cache đối thủ`,
+    'Ăn miếng trả miếng': `Cắn trả đối thủ ${G.counters || 0} lần`, 'Bao cát di động': `Bị đối thủ cắn ${G.bites || 0} lần`,
+    'Cuồng không phanh': `Vào chế độ cuồng ${G.fevers || 0} lần`, 'Cache hit 99,9%': `Combo dài nhất x${B.maxCombo || 0}`,
+    'Chiến thần nhiệm vụ': `Hoàn thành cả ${MS.list.length} nhiệm vụ đã chọn`, 'Tân binh Cache Lăn': 'Ván này chưa có gì nổi bật, lăn thêm ván nữa nhé!'};
+  if (W[title]) return W[title];
+  const cat = Object.keys(TITLE_CAT).find(k => TITLE_CAT[k] === title);
+  return cat ? `Nuốt ${B.cats[cat] || 0} ${cat}${top && top[0] === cat ? ', nhiều nhất ván này' : ''}` : '';
+}
+const slotHTML = (id, label) => `<div class="sm"${id ? ` id="${id}"` : ''}><div class="smBody"><div class="smTop"><i></i><i></i><i></i><b>${label}</b><i></i><i></i><i></i></div><div class="smWin"><i class="pl"></i><div class="slotWin"><div class="slotStrip"></div></div><i class="pl r"></i></div></div><div class="smLever"><i class="smBase"></i><i class="smStick"></i><i class="smKnob"></i></div></div>`;
+// the title popup: pull the lever (or wait 30 s), watch it land, then it sits on the results as a plain badge
+function titleShow(title, after, why = '') {
+  const badge = () => { const b = $('#tBadge'); if (b) { b.textContent = title; b.title = why; b.hidden = false; b.classList.add('pop'); } after && after(); };
+  if (CALM || window.__autoDeal) { badge(); return; }
+  const ov = document.createElement('div'); ov.className = 'tOv';
+  ov.innerHTML = `<b class="tK">Danh hiệu ván này</b>${slotHTML('', '✦ Danh hiệu ✦')}<p class="tWhy"></p><small class="tNote">Chạm vào máy để quay · tự quay sau <b>30</b> giây</small>`;
+  document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add('in'));
+  const sm = ov.querySelector('.sm'), note = ov.querySelector('.tNote'); let left = 30, state = 'wait', ct = 0;
+  sm.querySelector('.slotStrip').innerHTML = '<div>? ? ?</div>'; sm.classList.add('idle');   // a soft bob while it waits for a tap
+  const close = () => { if (state === 'gone') return; state = 'gone'; clearInterval(iv); clearTimeout(ct); removeEventListener('keydown', key, true); ov.classList.remove('in'); setTimeout(() => ov.remove(), 220); badge(); };
+  const pull = () => { if (state !== 'wait') return; state = 'spin'; clearInterval(iv); note.textContent = '';
+    sm.classList.remove('idle'); sm.classList.add('wind'); tone(330, .05, 'square', .03, .8); tone(392, .05, 'square', .03, .8, .14); tone(440, .05, 'square', .03, .8, .28);   // it shivers and hops first...
+    setTimeout(() => { sm.classList.remove('wind'); slotSpin(sm, title, TITLE_ALL, () => { state = 'won'; const w = ov.querySelector('.tWhy'); w.textContent = why; w.classList.add('in'); note.textContent = 'Chạm để tiếp tục'; ct = setTimeout(close, why ? 4200 : 2600); }); }, 560); };   // ...then spins
+  const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); return; } left--; const lb = note.querySelector('b'); if (lb) lb.textContent = left; if (left <= 0) pull(); }, 1000);
+  const key = e => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); e.stopPropagation(); if (state === 'wait') pull(); else if (state === 'won') close(); };
+  addEventListener('keydown', key, true);
+  ov.onclick = e => { if (state === 'wait' && e.target.closest('.sm')) pull(); else if (state === 'won') close(); };
+}
+function slotSpin(el, title, pool = TITLE_ALL, onDone) {
+  const win = el.querySelector('.slotWin'), strip = win.querySelector('.slotStrip'), N = 14, rows = []; el.classList.remove('won');
+  for (let k = 0; k < N - 1; k++) rows.push(pick(pool.filter(t => t !== title && t !== rows[rows.length - 1])));
+  rows.push(title); strip.replaceChildren(...rows.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
+  const h = win.clientHeight || 40, end = () => { strip.style.transform = `translateY(${-(N - 1) * h}px)`; el.classList.add('won'); };
+  if (CALM) { end(); onDone && onDone(); return; }
+  el.classList.remove('pull'); void el.offsetWidth; el.classList.add('pull', 'spin'); tone(180, .09, 'square', .03, .7); setTimeout(() => el.classList.remove('pull'), 700);   // pull the lever...
+  const D = 1700; let t0 = 0, last = -1;
+  const step = () => { if (!el.isConnected) return; if (!t0) t0 = performance.now(); const k = Math.min(1, (performance.now() - t0) / D), p = 1 - Math.pow(1 - k, 3), y = p * (N - 1) * h;
+    strip.style.transform = `translateY(${-y}px)`; const i = Math.floor(y / h + .5); if (i !== last) { last = i; tone(700 + i * 30, .025, 'square', .02); }
+    if (k < 1) requestAnimationFrame(step); else { el.classList.remove('spin'); end(); tone(1319, .08, 'triangle', .06); tone(1760, .14, 'triangle', .06, 1, .08); buzz(15); onDone && onDone(); } };
+  setTimeout(() => requestAnimationFrame(step), 280);   // ...and the reel starts as it hits the bottom
+}
 function results() {
   $('#tags').hidden = true;
-  const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : G.quizM || 0)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
+  for (const q of MS.list) if (q.quantum) q.done = q.have >= q.n;   // the box is opened only now
+  G.missM = G.dead ? 0 : Math.round(MS.list.reduce((t, q) => t + (q.done ? mB(q) : -MISS_PEN[q.tier]), 0) * 10) / 10;   // a hard one is a bet: missed, it costs you
+  const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : (G.quizM || 0) + G.missM)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
   if (rec) store.set('best', m);
   const exNew = !dead && !store.get('explore', false); if (exNew) store.set('explore', true);   // playing one game to the end unlocks the explore mode
   let elig = store.get('elig', null);
   if (GIFT_RANKS.includes(rank) && (!elig || m > elig.m)) { elig = {m, rank, at: Date.now()}; store.set('elig', elig); }
-  const cats = Object.entries(B.cats).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const cats = Object.entries(B.cats).sort((a, b) => b[1] - a[1]).slice(0, 6), runT = runTitle(dead), why = titleWhy(runT, dead);
   const CMP = [[.25, 'ly trà sữa'], [.5, 'chú mèo'], [1.9, 'xe máy'], [4.5, 'ô tô'], [11, 'xe buýt'], [20, 'toà nhà 6 tầng']];
   const cmp = CMP.filter(c => m >= c[0]).pop() || CMP[0], times = m / cmp[0], nCmp = times >= 10 ? Math.round(times) : Math.round(times * 10) / 10;
   // so close: if the next rank is within reach, say exactly how close (the best reason to press "Lăn lại")
@@ -2678,25 +3166,122 @@ function results() {
   const nearNext = nextRank && need <= RANK[nextRank] * .35 ? nextRank : null;
   const line = {D: `Bị ${dead ? G.dead.name : ''} nuốt mất rồi! Né Cache có nhãn CHẠY nhé.`, S: 'Cả thành phố run sợ!', A: 'Một cục Cache đáng gờm!', B: 'Lớn nhanh đấy, thêm chút nữa!', C: 'Khởi động thôi, lăn lại nào!'}[rank];
   panel(`<div class="kicker">${dead ? 'BỊ NUỐT' : 'HẾT GIỜ'} · CACHE LĂN</div>
-    <div class="rank"><div class="L ${rank} slam">${rank}</div><div><strong id="resM">0 m</strong><small>${line}${G.quizM && !dead ? ` · gồm +${G.quizM} m câu hỏi` : ''}${rec && best ? ' · Kỷ lục mới!' : best ? ` · Kỷ lục ${fmtBig(best)} m` : ''}</small></div></div>
+    <div class="rank"><div class="L ${rank} slam">${rank}</div><div><div class="rmRow"><strong id="resM">0 m</strong><span class="tBadge" id="tBadge" hidden></span></div><small>${line}${!dead && (G.quizM || G.missM) ? ` · gồm ${[G.quizM && `+${G.quizM} m câu hỏi`, G.missM && `${G.missM > 0 ? '+' : '−'}${fmtBig(Math.abs(G.missM))} m nhiệm vụ`].filter(Boolean).join(', ')}` : ''}${rec && best ? ' · Kỷ lục mới!' : best ? ` · Kỷ lục ${fmtBig(best)} m` : ''}</small></div></div>
     ${nearNext ? `<div class="tease">Chỉ thiếu <b>${fmtBig(need)} m</b> nữa là hạng ${nearNext}!</div>` : ''}
     ${giftBlock(GIFT_RANKS.includes(rank) || elig ? elig : null, GIFT_RANKS.includes(rank))}
+    ${missResults(dead)}
     <div class="stats"><div><b>${B.eaten}</b><small>món đã nuốt</small></div><div><b class="txt">${B.biggest ? B.biggest.label : '—'}</b><small>món to nhất</small></div><div><b>x${B.maxCombo || 0}</b><small>combo dài nhất</small></div></div>
     <div class="cmp">To bằng <b>${fmtBig(nCmp)} ${cmp[1]}</b> xếp hàng${G.rivalsEaten ? ` · nuốt <b>${G.rivalsEaten} Cache đối thủ</b>` : ''}</div>
     <div class="coll">Bộ sưu tập <b>${coll.size}/${COLL_ALL.length}</b> món${collNew ? ` · <b>+${collNew} mới</b> ván này` : ''}</div>
     ${cats.length ? `<div class="ate">${cats.map(([c, n]) => `<span>${n} ${c}</span>`).join('')}</div>` : ''}
     ${exNew ? `<div class="exNew">${MINI.map}Đã mở khoá <b>Khám phá thành phố</b>! Vào từ màn chính.</div>` : ''}
+    <button class="go out" id="cardBtn">${MINI.share}<span class="lbl">Tạo ảnh chia sẻ</span></button>
     <button class="go" id="again">Lăn lại</button><button class="go alt" id="home">Màn chính</button>${TD_BAND}`);
   $('#again').onclick = startGame; $('#home').onclick = () => { endCineCleanup(); buildCity(); resetBalls(); title(); };
   wireGift();
+  G.share = {m, rank, line: dead ? `Bị ${G.dead.name} nuốt mất rồi!` : line, eaten: B.eaten, combo: B.maxCombo || 0, biggest: B.biggest ? B.biggest.label : '', dead, title: runT};
+  setTimeout(() => titleShow(runT, openBoxes, why), CALM ? 0 : 900);   // after the rank letter has landed: the title popup, then the cat boxes open
+  $('#cardBtn').onclick = shareOpen;
   // the size counts up from zero, then the rank letter slams down
   { const el = $('#resM'), t0 = performance.now(), D = CALM ? 1 : 750; const stepN = () => { const k = Math.min(1, (performance.now() - t0) / D), v = m * (1 - Math.pow(1 - k, 3)); if (!el.isConnected) return; el.textContent = fmtBig(Math.round(v * 10) / 10) + ' m'; if (k < 1) { requestAnimationFrame(stepN); if (Math.random() < .3) tone(600 + 900 * k, .03, 'square', .02, 1); } else { tone(880, .12, 'triangle', .1, 1.5); } }; requestAnimationFrame(stepN); }
   if (rank === 'S' || rank === 'A') { const r = $('.rank .L').getBoundingClientRect(); for (let k = 0; k < 14; k++) sparkle(r.left + r.width / 2, r.top + r.height / 2, true, 90, 60); }
 }
 
+/* ---------------- the share card: one picture of this run, for social media ----------------
+   The whole city as the camera sees it right now (with the pink path you rolled), how big you got, your rank, and a QR code
+   back to the game. Drawn on a 1080x1350 canvas (a 4:5 post); shared straight from the phone where it can, else saved. */
+const SHARE_URL = 'https://cache-lan.onrender.com/', SHARE_HOST = 'cache-lan.onrender.com';
+const RANK_COL = {S: ['#f95396', '#d93a7d'], A: ['#3f8fed', '#2c6fc4'], B: ['#b7b0c8', '#958ea8'], C: ['#b7b0c8', '#958ea8'], D: ['#4a4552', '#2f2b36']};
+function shotCity(w, h) {
+  const ss = LITE ? 1 : 1.5, W = Math.round(w * ss), Hh = Math.round(h * ss), rt = new THREE.WebGLRenderTarget(W, Hh); rt.texture.encoding = THREE.sRGBEncoding;
+  // its own framing: the whole city filling this wider frame, seen from the same side as the end shot
+  // ...framed on the ground you covered (plus a little around it), not the whole map, so the path reads clearly
+  const path = (G.path || []).concat([[B.x, B.z, B.r]]); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const [a, b] of path) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, b); z1 = Math.max(z1, b); }
+  const e = Math.min(H, Math.max(H * .3, Math.max(x1 - x0, z1 - z0) / 2 + 7)), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;   // centred on your path, even out by the edge of town
+  const cam = camera.clone(), yaw = G.cine ? G.cine.yaw1 + G.cine.orbit : G.camYaw, p = 1.02, pts = [[-e, -e], [e, -e], [e, e], [-e, e]].map(([a, b]) => new THREE.Vector3(cx + a, 0, cz + b));
+  cam.aspect = w / h; let d = 12;
+  for (; d < 420; d += 1) { cam.near = Math.max(.3, d * .25); cam.far = d * 2 + 160; cam.updateProjectionMatrix(); cam.position.set(cx + Math.sin(yaw) * Math.cos(p) * d, Math.sin(p) * d, cz + Math.cos(yaw) * Math.cos(p) * d); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld();
+    if (pts.every(v => { const q = v.clone().project(cam); return Math.abs(q.x) < .97 && Math.abs(q.y) < .95; })) break; }
+  const fog = [scene.fog.near, scene.fog.far]; scene.fog.near = d * 1.3; scene.fog.far = d * 3 + 160;
+  const vis = city.chunks.map(c => c.im.visible), sv = sceneryParts.map(d => d.visible);   // the screen's culling knows nothing of this wider frame
+  city.chunks.forEach(c => { c.im.visible = true; }); sceneryParts.forEach(d => { d.visible = true; });
+  const beam = G.cine && G.cine.beam, bv = beam && beam.visible; if (beam) beam.visible = false;   // the end shot's light pillar only gets in the way up close
+  const px = new Uint8Array(W * Hh * 4); renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, W, Hh, px); renderer.setRenderTarget(null); rt.dispose();
+  city.chunks.forEach((c, i) => { c.im.visible = vis[i]; }); sceneryParts.forEach((q, i) => { q.visible = sv[i]; }); [scene.fog.near, scene.fog.far] = fog; if (beam) beam.visible = bv;
+  const me = new THREE.Vector3(B.x, 0, B.z).project(cam);
+  const img = new ImageData(W, Hh); for (let y = 0; y < Hh; y++) img.data.set(px.subarray((Hh - 1 - y) * W * 4, (Hh - y) * W * 4), y * W * 4);
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh; c.getContext('2d').putImageData(img, 0, 0);
+  c.me = [(me.x + 1) / 2 * w, (1 - me.y) / 2 * h]; return c;            // where you ended up, in the frame's own units
+}
+// inside the claude.ai viewer a page cannot download by itself: it asks the viewer through the downloads capability
+let DLCAP = null; try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DLCAP = d; }, () => {}); } catch (e) {}
+const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+async function shareCard(S) {
+  try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 800))]); } catch (e) {}
+  const W = 1080, Hc = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = Hc; const x = cv.getContext('2d');
+  const F = (w, s) => `${w} ${s}px Lexend, system-ui, -apple-system, "Segoe UI", sans-serif`, INK = '#1d1a22', MUTED = '#757080', PINK = '#f95396', MOMO = '#a50064';
+  const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  x.fillStyle = '#fffaf0'; x.fillRect(0, 0, W, Hc);
+  // header: the event's lockup on the left, the game's name on the right
+  const logo = await loadImg(TD_LOCK); if (logo) { const lh = 64; x.drawImage(logo, 60, 44, logo.width * lh / logo.height, lh); }
+  x.textBaseline = 'alphabetic'; x.font = F(900, 52); const wL = x.measureText('Lăn').width;
+  x.textAlign = 'right'; x.fillStyle = PINK; x.fillText('Lăn', W - 60, 84); x.fillStyle = INK; x.fillText('Cache ', W - 60 - wL, 84);
+  x.fillStyle = MUTED; x.font = F(600, 24); x.fillText('Minigame · Đội Core Service', W - 60, 118);
+  // the city, with the path
+  const sx = 40, sy = 140, sw = W - 80, sh = 620, shot = shotCity(sw, sh);
+  x.save(); rr(sx, sy, sw, sh, 40); x.clip(); x.drawImage(shot, sx, sy, sw, sh);
+  { const [mx, my] = shot.me, px = sx + mx, py = sy + my;                  // a pin where you ended up
+    x.fillStyle = 'rgba(29,26,34,.25)'; x.beginPath(); x.ellipse(px, py + 2, 16, 7, 0, 0, 7); x.fill();
+    x.fillStyle = PINK; x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.moveTo(px, py); x.bezierCurveTo(px - 8, py - 18, px - 26, py - 30, px - 26, py - 50); x.arc(px, py - 50, 26, Math.PI, 0); x.bezierCurveTo(px + 26, py - 30, px + 8, py - 18, px, py); x.closePath(); x.stroke(); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(px, py - 50, 10, 0, 7); x.fill();
+    x.font = F(800, 30); const t = 'Bạn', tw = x.measureText(t).width; rr(px - tw / 2 - 18, py - 132, tw + 36, 48, 24); x.fillStyle = '#fff'; x.fill(); x.fillStyle = INK; x.textAlign = 'center'; x.fillText(t, px, py - 97); x.textAlign = 'left'; }
+  x.restore();
+  if (!S.dead) { x.font = F(700, 30); const t = 'Đường lăn của bạn', tw = x.measureText(t).width; rr(sx + 24, sy + sh - 78, tw + 82, 54, 27); x.fillStyle = 'rgba(255,250,240,.94)'; x.fill();
+    x.fillStyle = PINK; x.beginPath(); x.arc(sx + 56, sy + sh - 51, 11, 0, 7); x.fill(); x.fillStyle = INK; x.textAlign = 'left'; x.fillText(t, sx + 80, sy + sh - 40); }
+  // rank tile and size
+  const [c1, c2] = RANK_COL[S.rank] || RANK_COL.C, ty = 800;
+  rr(60, ty + 12, 196, 196, 50); x.fillStyle = c2; x.fill(); rr(60, ty, 196, 196, 50); x.fillStyle = c1; x.fill();
+  x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = F(900, 128); x.fillText(S.rank, 158, ty + 145);
+  x.textAlign = 'left'; x.fillStyle = INK; x.font = F(900, 118); x.fillText(fmtBig(S.m) + ' m', 296, ty + 112);
+  if (S.title) { x.font = F(800, 34); let t = '✦ ' + S.title; while (x.measureText(t).width > W - 400 && t.length > 4) t = t.slice(0, -2) + '…'; const tw = x.measureText(t).width;
+    rr(296, ty + 146, tw + 48, 60, 30); x.fillStyle = '#2b2438'; x.fill(); x.fillStyle = '#fff'; x.fillText(t, 320, ty + 188); }
+  else { x.fillStyle = MUTED; x.font = F(600, 36); let line = S.line; while (x.measureText(line).width > W - 356 && line.length > 4) line = line.slice(0, -2) + '…'; x.fillText(line, 300, ty + 172); }
+  // three little facts
+  const chips = [S.eaten && `${S.eaten} món đã nuốt`, S.combo > 1 && `Combo x${S.combo}`, S.biggest && `To nhất: ${S.biggest}`].filter(Boolean); x.font = F(700, 31); let cx = 60; const cy = 1040;
+  for (const t of chips) { const w = x.measureText(t).width + 48; if (cx + w > W - 60) break; rr(cx, cy, w, 62, 31); x.fillStyle = '#f1e9dc'; x.fill(); x.fillStyle = INK; x.fillText(t, cx + 24, cy + 42); cx += w + 14; }
+  // footer: an invitation and the QR code back to the game
+  x.fillStyle = '#eadfcd'; x.fillRect(60, 1134, W - 120, 3);
+  x.fillStyle = INK; x.font = F(800, 44); x.fillText('Bạn lăn được bao xa?', 60, 1196);
+  x.fillStyle = MUTED; x.font = F(600, 29); x.fillText('Quét mã để chơi · ' + SHARE_HOST, 60, 1238);
+  x.fillStyle = MOMO; x.font = F(700, 26); x.fillText('MoMo TechDay 2026 · techday.momo.vn', 60, 1274);
+  if (typeof qrcode === 'function') { const q = qrcode(0, 'M'); q.addData(SHARE_URL); q.make(); const n = q.getModuleCount(), cell = Math.floor(118 / n), qs = cell * n, qx = W - 60 - qs - 10, qy = 1160;
+    rr(qx - 10, qy - 10, qs + 20, qs + 20, 14); x.fillStyle = '#fff'; x.fill(); x.fillStyle = INK;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(qx + c * cell, qy + r * cell, cell, cell); }
+  return cv;
+}
+async function shareOpen() {
+  const btn = $('#cardBtn'); if (!G.share || (btn && btn.disabled)) return; const lbl = btn && btn.querySelector('.lbl'); if (btn) { btn.disabled = true; lbl.textContent = 'Đang tạo ảnh…'; }
+  let cv; try { cv = await shareCard(G.share); } catch (e) { console.error(e); }
+  if (btn) { btn.disabled = false; lbl.textContent = 'Tạo ảnh chia sẻ'; } if (!cv) return;
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')); if (!blob) return;
+  const url = URL.createObjectURL(blob), file = new File([blob], 'cache-lan.png', {type: 'image/png'});
+  const canShare = !!(navigator.canShare && navigator.canShare({files: [file]})), el = document.createElement('div'); el.className = 'cardSheet';
+  el.innerHTML = `<div class="cardBox"><img alt="Ảnh kết quả Cache Lăn"><div class="cardBtns">${canShare ? `<button class="go" id="shGo">${MINI.share}Chia sẻ</button>` : ''}<a class="go ${canShare ? 'out' : ''}" id="shDl" download="cache-lan.png">${MINI.dl}Tải ảnh</a></div>
+    <p>${!DESK ? 'Hoặc nhấn giữ ảnh để lưu' : 'Ảnh 1080 × 1350, hợp để đăng lên mạng xã hội'}</p><button class="linkbtn" id="shX">Đóng</button></div>`;
+  el.querySelector('img').src = url; el.querySelector('#shDl').href = url;
+  const close = () => { el.remove(); URL.revokeObjectURL(url); };
+  el.querySelector('#shX').onclick = close; el.onclick = e => { if (e.target === el) close(); };
+  if (DLCAP) el.querySelector('#shDl').onclick = e => { e.preventDefault(); DLCAP.save({filename: 'cache-lan.png', data: blob}).catch(err => {
+    if (err && err.code !== 'declined' && err.code !== 'rate_limited') { const p = el.querySelector('p'); if (p) p.textContent = 'Không tải được ở đây, hãy nhấn giữ ảnh để lưu'; } }); };
+  if (canShare) el.querySelector('#shGo').onclick = () => navigator.share({files: [file], title: 'Cache Lăn', text: `Mình lăn được ${fmtBig(G.share.m)} m, hạng ${G.share.rank}! Bạn lăn được bao xa? ${SHARE_URL}\nMoMo TechDay 2026 · Imagine The Future Workspace: https://techday.momo.vn/`}).catch(() => {});
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('in')); tone(1175, .06, 'triangle', .05);
+}
+
 /* ---------------- loop ---------------- */
 // draw only the city chunks the camera can see (and, in light graphics, nothing past the fog)
 const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4();
+const _rs = new THREE.Sphere(), rivalSeen = rv => _fr.intersectsSphere(_rs.set(_rs.center.set(rv.x, rv.r, rv.z), rv.r * 1.3 + .5));
 function cull() {
   if (LITE) { const f = scene.fog.far + 8; if (Math.abs(camera.far - f) > 2) { camera.far = f; camera.updateProjectionMatrix(); } }
   camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm);
