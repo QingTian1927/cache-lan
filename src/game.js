@@ -1666,7 +1666,8 @@ function wobble(o, vn) { if (o.mov) return; const w = wobbles.find(x => x.o === 
 
 /* rivals: wander to food, chase you when they are bigger, run when you are */
 function rivalAI(e, dt) {
-  e.think -= dt; if (!e.goal) e.think = Math.min(e.think, 0);   // never without somewhere to go e.tired = Math.max(0, e.tired - dt);
+  e.think -= dt; if (!e.goal) e.think = Math.min(e.think, 0);   // never without somewhere to go
+  e.tired = Math.max(0, e.tired - dt);
   // stuck against something big? pick somewhere else to go
   if (Math.hypot(e.vx, e.vz) < .4) { e.stuck += dt; if (e.stuck > .8) { e.stuck = 0; e.think = 1.2; e.goal = {x: e.x + rnd(-8, 8), z: e.z + rnd(-8, 8)}; } } else e.stuck = 0;
   const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
