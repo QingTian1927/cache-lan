@@ -292,4 +292,4 @@ function mpResults(rows) {
   if (me === 0) { const r = panelEl.getBoundingClientRect(); for (let k = 0; k < 16; k++) sparkle(r.left + r.width / 2, r.top + 60, true, 120, 60); sfx.level(); }
 }
 // opened from a room's link or QR code (…#p=ABCD): straight to the join screen
-function mpBoot() { mpWakeInit(); const m = /^#p=([A-Za-z]{4})$/.exec(location.hash); if (m && mpUrl()) mpMenu('', m[1].toUpperCase()); }
+function mpBoot() { lbBoot(); mpWakeInit(); const m = /^#p=([A-Za-z]{4})$/.exec(location.hash); if (m && mpUrl()) mpMenu('', m[1].toUpperCase()); }

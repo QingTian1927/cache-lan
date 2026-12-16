@@ -1724,6 +1724,7 @@ function title() {
     <button class="go" id="start">Bắt đầu lăn</button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
     ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
+    ${lbUrl() ? '<button class="linkbtn" id="toBoard">Bảng xếp hạng</button>' : ''}
     ${store.get('explore', false) ? `<button class="linkbtn exLink" id="toExplore">${MINI.map}Khám phá thành phố</button>` : `<button class="linkbtn exLink locked" id="toExplore" disabled>${MINI.lock}Khám phá thành phố<small>Hoàn thành 1 ván để mở</small></button>`}
     <button class="linkbtn" id="toAbout">Giới thiệu</button>
     <button class="scrollHint" id="scrollHint" type="button" hidden>${store.get('explore', false) ? 'Kéo xuống: Khám phá thành phố' : 'Kéo xuống xem thêm'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`);
@@ -1734,7 +1735,7 @@ function title() {
     hint.onclick = () => ex.scrollIntoView({block: 'center', behavior: CALM ? 'auto' : 'smooth'}); }
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
   $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
-  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
+  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); if ($('#toBoard')) $('#toBoard').onclick = lbPage; $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
 }
 function about(back) {
   const rings = [34, 58, 82, 106, 130, 154].map(r => `<rect x="${170 - r}" y="${100 - r}" width="${2 * r}" height="${2 * r}" rx="${Math.round(r * .32)}"/>`).join('');
@@ -2809,7 +2810,7 @@ function results() {
   $('#tags').hidden = true;
   missScore();
   const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : (G.quizM || 0) + G.missM)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
-  if (rec) store.set('best', m);
+  if (rec) { store.set('best', m); store.set('bestN', B.eaten); }
   const exNew = !dead && !store.get('explore', false); if (exNew) store.set('explore', true);   // playing one game to the end unlocks the explore mode
   let elig = store.get('elig', null);
   if (GIFT_RANKS.includes(rank) && (!elig || m > elig.m)) { elig = {m, rank, at: Date.now()}; store.set('elig', elig); }
@@ -2823,6 +2824,7 @@ function results() {
   panel(`<div class="kicker">${dead ? 'BỊ NUỐT' : 'HẾT GIỜ'} · CACHE LĂN</div>
     <div class="rank"><div class="L ${rank} slam">${rank}</div><div><div class="rmRow"><strong id="resM">0 m</strong><span class="tBadge" id="tBadge" hidden></span></div><small>${line}${!dead && (G.quizM || G.missM) ? ` · gồm ${[G.quizM && `+${G.quizM} m câu hỏi`, G.missM && `${G.missM > 0 ? '+' : '−'}${fmtBig(Math.abs(G.missM))} m nhiệm vụ`].filter(Boolean).join(', ')}` : ''}${rec && best ? ' · Kỷ lục mới!' : best ? ` · Kỷ lục ${fmtBig(best)} m` : ''}</small></div></div>
     ${nearNext ? `<div class="tease">Chỉ thiếu <b>${fmtBig(need)} m</b> nữa là hạng ${nearNext}!</div>` : ''}
+    ${lbBlock()}
     ${giftBlock(GIFT_RANKS.includes(rank) || elig ? elig : null, GIFT_RANKS.includes(rank))}
     ${missResults(dead)}
     <div class="stats"><div><b>${B.eaten}</b><small>món đã nuốt</small></div><div><b class="txt">${B.biggest ? B.biggest.label : '—'}</b><small>món to nhất</small></div><div><b>x${B.maxCombo || 0}</b><small>combo dài nhất</small></div></div>
@@ -2833,7 +2835,7 @@ function results() {
     <button class="go out" id="cardBtn">${MINI.share}<span class="lbl">Tạo ảnh chia sẻ</span></button>
     <button class="go" id="again">Lăn lại</button><button class="go alt" id="home">Màn chính</button>${TD_BAND}`);
   $('#again').onclick = startGame; $('#home').onclick = () => { endCineCleanup(); buildCity(); resetBalls(); title(); };
-  wireGift();
+  wireGift(); lbResults();
   G.share = {m, rank, line: dead ? `Bị ${G.dead.name} nuốt mất rồi!` : line, eaten: B.eaten, combo: B.maxCombo || 0, biggest: B.biggest ? B.biggest.label : '', dead, title: runT};
   setTimeout(() => titleShow(runT, openBoxes, why), CALM ? 0 : 900);   // after the rank letter has landed: the title popup, then the cat boxes open
   $('#cardBtn').onclick = shareOpen;

@@ -12,6 +12,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 
 - [Cách chơi](#cách-chơi)
 - [Chơi cùng bạn bè](#chơi-cùng-bạn-bè)
+- [Bảng xếp hạng](#bảng-xếp-hạng)
 - [Các Cache đối thủ](#các-cache-đối-thủ)
 - [Hạng và quà](#hạng-và-quà)
 - [Thế giới trong game](#thế-giới-trong-game)
@@ -82,6 +83,18 @@ python3 -m http.server 8000                # mở http://<IP máy này>:8000 tr�
 **Trên Render:** `render.yaml` có sẵn dịch vụ `cache-lan-mp` (gói miễn phí, Singapore). Gói này ngủ sau 15 phút không có ai, mất khoảng 1 phút để thức. Game gọi server dậy ngay khi mở trang, rồi gọi lại mỗi 10 phút khi còn người chơi. Ngày sự kiện thì vào tab **Actions** trên GitHub → **Giữ server thức** → **Run workflow**, chọn số giờ (tối đa 5 giờ mỗi lần; bấm thêm một lần thì lượt sau chạy nối tiếp). `https://cache-lan-mp.onrender.com/health` cho biết số phòng, số người và `load` (phần thời gian server bận).
 
 Trong bản trên claude.ai không có nút này, vì ở đó không được nối mạng ra ngoài.
+
+## Bảng xếp hạng
+
+Một bảng global cho chế độ chơi một mình, mỗi người giữ ván tốt nhất. Ván bị nuốt không tính. Bằng điểm thì ai đạt trước đứng trên.
+
+- Game chỉ gửi điểm sau khi người chơi tự nhập tên và bấm "Lên bảng". Từ đó kỷ lục mới tự gửi; mất mạng thì lần mở game sau gửi lại.
+- Người chơi đổi tên hoặc tự xoá mình khỏi bảng được ở màn Bảng xếp hạng.
+- Dữ liệu nằm trên Supabase. Cài đặt: dán cả file `db/leaderboard.sql` vào **SQL Editor** rồi bấm **Run**. Địa chỉ và khoá công khai nằm đầu `src/board.js`.
+- Xoá tên xấu hoặc điểm gian lận: **Table Editor → scores** trên Supabase, xoá dòng đó.
+- Điểm do máy người chơi gửi lên nên người rành kỹ thuật có thể gửi điểm giả (database chỉ chặn trên 60 m). Đừng trao quà giá trị theo bảng này.
+- Project Supabase miễn phí tự tạm dừng nếu khoảng một tuần không ai dùng; vào dashboard bấm **Restore** để mở lại.
+- Chỉ chạy trên `cache-lan.onrender.com`. Chạy trên máy mình hay trong bản claude.ai thì không có.
 
 ## Các Cache đối thủ
 
@@ -216,6 +229,7 @@ node tests/room.js                 # luật của phòng chơi nhiều người
 python3 tests/mp.py                # server thật, mạng trễ giả lập, hai điện thoại chung phòng
 node tests/cup.js                  # luật giải đấu, từ 2 tới 56 người
 python3 tests/cup.py               # giải đấu trên hai điện thoại và bốn máy giả
+python3 tests/board.py             # bảng xếp hạng, với Supabase giả lập
 node tests/load.js 52              # đo tải (xem đầu file); "node tests/load.js cup 50" đấu trọn một giải
 python3 tools/dump_kinds.py        # sau khi thêm hoặc đổi cỡ model: cập nhật server/kinds.json
 ```
@@ -273,6 +287,8 @@ src/
   sim.js                phần không dính 3D, dùng chung với server: thông số, quy hoạch thành phố, giao thông
   game.js               game một người chơi: model, vật lý, AI, giao diện
   mp.js                 chơi nhiều người, phía điện thoại
+  board.js              bảng xếp hạng
+db/leaderboard.sql      bảng và hàm trên Supabase cho bảng xếp hạng
 server/                 server phòng chơi nhiều người (Node + ws)
 assets/brand.json       logo và hình nhận diện (ảnh base64), chèn vào lúc build
 assets/og.jpg           ảnh xem trước khi chia sẻ link (Open Graph)
