@@ -15,7 +15,7 @@ const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TD_LOCK = '{{LOCK}}', TD_KEYS = '{{KEYS}}', TD_KEYS_W = '{{KEYSW}}';
 
 /* ---------------- tuning ---------------- */
-const DUR = 60;                 // seconds per run
+let DUR = 60;                   // seconds per run (a multiplayer match sets its own)
 const CAP = LITE ? 36 : 64;     // most objects kept visibly stuck to the ball
 const TIERS = [                 // [radius, name, what it unlocks]
   [.3, 'Cache tí hon', 'trà sữa, nón, mèo'], [.4, 'Cỡ ghế đá', 'ghế, xe máy, cây'], [.75, 'Cỡ ô tô', 'ô tô, ki-ốt'],
@@ -522,8 +522,8 @@ function buildCity(pre) {
     im.castShadow = !LITE; im.receiveShadow = !LITE; im.frustumCulled = false;
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     list.forEach((p, n) => {
-      const o = {k, im, n, x: p[1], z: p[2], ry: p[3], sc: p[4], s: k.s * p[4], alive: true, mov: p[5] ? {...p[5], wt: rnd(0, 3), vx: 0, vz: 0, stop: 0} : null};
-      if (o.mov && o.mov.t === 'drive') { o.mov.to = nextCell(o.mov.cell, o.mov.from, lay.road); placeCar(o); }
+      const o = {k, im, n, id: p[6], x0: p[1], z0: p[2], x: p[1], z: p[2], ry: p[3], sc: p[4], s: k.s * p[4], alive: true, mov: p[5] ? {...p[5], wt: rnd(0, 3), vx: 0, vz: 0, stop: 0} : null};
+      if (o.mov && o.mov.t === 'drive') { if (!pre) { o.mov.to = nextCell(o.mov.cell, o.mov.from, lay.road); placeCar(o); } }
       setInst(o); city.objs.push(o); if (o.mov) city.movers.push(o); else hashAdd(o);
     });
     world.add(im); city.meshes.push(im);
@@ -753,7 +753,7 @@ const RIVAL_BAND = [.6, .75, 1.55, 1.85];   // two to hunt; Cache Tím bites, Ca
 const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat it
 const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
 const canSwallow = rv => rv.r / B.r >= SWALLOW_Q;   // big enough to swallow you whole (Tím too, though it mostly just teases)
-const relOf = rv => { const q = rv.r / B.r; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
+const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
 function makeBall(color, dark) {
   const ballG = new THREE.Group(), rollG = new THREE.Group(); ballG.add(rollG); world.add(ballG);
   // a faceted sphere with a few white "data dots" so the rolling reads even before anything sticks
@@ -802,6 +802,7 @@ function roadSpot(away, minD) {
 }
 
 /* ---------------- game state ---------------- */
+const MP = {on: false};   // multiplayer (src/mp.js): on = this city and these balls belong to a match
 const G = {mode: 'title', t: DUR, clock: 0, shake: 0, punch: 0, slow: 0, camYaw: Math.PI / 4, camD: 6, ended: 0, sound: store.get('sound', true), moved: 0, respawn: []};
 const input = {x: 0, y: 0, active: false, keys: new Set()};
 
@@ -1013,7 +1014,7 @@ function eatObj(e, o) {
   o.alive = false; hideInst(o); if (!o.k.landmark) city.gone.push(o);   // remembered, so the city can grow it back later
   const k = o.k, m = new THREE.Mesh(k.geo, MAT); m.castShadow = !LITE && e.isPlayer; m.scale.setScalar(o.sc);
   stick(e, m, o.s, k.label, k.cat, new THREE.Vector3(o.x, o.y || 0, o.z), _wq.setFromAxisAngle(UPV, o.ry).clone(), k.h * o.sc, o.s >= .5);
-  grow(e, o.s, k.label, k.cat);
+  grow(e, o.s, k.label, k.cat); if (MP.on) mpAte(o);
 }
 function eatDebris(e, d) {
   d.m.updateMatrixWorld(); const p = new THREE.Vector3(), q = new THREE.Quaternion(); d.m.getWorldPosition(p); d.m.getWorldQuaternion(q);
@@ -1026,7 +1027,7 @@ const BIG_M = 10;
 function shrink(frac, why) {
   const m0 = B.rT * M_PER_R; if (m0 < BIG_M) return 0;
   const k = Math.min(1, (m0 - BIG_M) / 20), f = frac[0] + (frac[1] - frac[0]) * k;
-  B.rT = Math.max(BIG_M / M_PER_R * .9, B.rT * (1 - f)); const lost = m0 - B.rT * M_PER_R;
+  B.rT = Math.max(BIG_M / M_PER_R * .9, B.rT * (1 - f)); if (MP.on) mpLoss(f); const lost = m0 - B.rT * M_PER_R;
   if (lost > .05) { floatLabel('- ' + lost.toLocaleString('vi-VN', {maximumFractionDigits: 1}) + ' m', true, false, 'loss'); G.shake = Math.max(G.shake, .25 + k * .15); G.punch = .2; }
   return lost;
 }
@@ -1039,7 +1040,7 @@ function knockOff(e, n, toward) {
     e.rollG.remove(it.m); it.m.position.copy(p); it.m.quaternion.copy(q); world.add(it.m);
     const a = Math.atan2(p.z - e.z, p.x - e.x) + rnd(-.6, .6), sp = 2 + e.r;
     city.debris.push({m: it.m, s: it.s, label: it.label, cat: it.cat, h: it.h, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 3 + e.r, spin: rnd(-6, 6), landed: false, age: 0});
-    e.rT = Math.sqrt(Math.max(R0 * R0, e.rT * e.rT - GROW * it.s * it.s * .5));
+    if (!MP.on) e.rT = Math.sqrt(Math.max(R0 * R0, e.rT * e.rT - GROW * it.s * it.s * .5));   // (in a match the server keeps the sizes; loose bits are for show)
   });
 }
 function eatRival(rv) {
@@ -1161,7 +1162,7 @@ function hurtFlash(kind) { const f = fxSpawn('hurt ' + kind, '', null, null, 0, 
 function fxBite(rv, strong) {
   const [x, y] = screenOf(B.x, B.r, B.z), [, y2] = screenOf(B.x, B.r * 2, B.z), w = Math.max(84, Math.min(190, Math.abs(y - y2) * 2.2)) * (strong ? 1.1 : .85);
   hurtFlash(strong ? 'big' : 'small');
-  if (!CALM) { const el = fxSpawn('bite' + (strong ? ' big' : ''), JAWS(RIVALS[rv.k][1]), x, y, w, 520); el.style.setProperty('--th', Math.round(w * .16) + 'px'); }
+  if (!CALM) { const el = fxSpawn('bite' + (strong ? ' big' : ''), JAWS(rv.color), x, y, w, 520); el.style.setProperty('--th', Math.round(w * .16) + 'px'); }
   if (!CALM) for (let k = 0; k < (strong ? 9 : 5); k++) sparkle(x, y, false, strong ? 70 : 45, 30);
 }
 function fxBump(rv, nx, nz) {
@@ -1172,7 +1173,7 @@ function fxBump(rv, nx, nz) {
 }
 function fxSwallow(rv) {
   hurtFlash('big');
-  fxSpawn('gulp' + (CALM ? ' calm' : ''), JAWS(RIVALS[rv.k][1]), null, null, 0, 1900);
+  fxSpawn('gulp' + (CALM ? ' calm' : ''), JAWS(rv.color), null, null, 0, 1900);
 }
 
 /* ---------------- juice: callouts, collection, little pops ---------------- */
@@ -1260,8 +1261,11 @@ function physics(e, wx, wz, dt, playing) {
   };
   forNear(e.x, e.z, e.r + 3.4, touch);
   for (let q = 0; q < city.movers.length; q++) touch(city.movers[q]);
-  if (playing) for (const d of city.debris) if (d.landed && !d.dead && Math.hypot(d.m.position.x - e.x, d.m.position.z - e.z) < e.r + d.s * .8 && d.s <= e.r * EAT) eatDebris(e, d);
-  // roll
+  if (playing && !MP.on) for (const d of city.debris) if (d.landed && !d.dead && Math.hypot(d.m.position.x - e.x, d.m.position.z - e.z) < e.r + d.s * .8 && d.s <= e.r * EAT) eatDebris(e, d);
+  rollBall(e, ox, oz, dt); e.inv = Math.max(0, e.inv - dt); e.dash = Math.max(0, e.dash - dt);
+}
+// what you see of a ball that moved from (ox, oz): it turns, swells towards its size, and things fly on to it
+function rollBall(e, ox, oz, dt) {
   const mx = e.x - ox, mz = e.z - oz, dist = Math.hypot(mx, mz);
   if (dist > 1e-5) { _d.set(mz, 0, -mx).normalize(); _q.setFromAxisAngle(_d, dist / e.r); e.rollG.quaternion.premultiply(_q); }
   e.r += (e.rT - e.r) * Math.min(1, dt * 5);
@@ -1275,7 +1279,6 @@ function physics(e, wx, wz, dt, playing) {
     if (tw.big) { const sq = Math.sin(tw.t * Math.PI) * .35; tw.m.scale.set(tw.sc * (1 + sq * .6), tw.sc * (1 - sq), tw.sc * (1 + sq * .6)); } // squash on the way in
     return tw.t < 1;
   });
-  e.inv = Math.max(0, e.inv - dt); e.dash = Math.max(0, e.dash - dt);
 }
 function forNear(x, z, R, fn) {
   const x0 = Math.floor((x - R) / CS), x1 = Math.floor((x + R) / CS), z0 = Math.floor((z - R) / CS), z1 = Math.floor((z + R) / CS);
@@ -1383,15 +1386,8 @@ function trackPath(dt) {   // where the ball rolled, for the trail drawn at the 
   G.pathT = (G.pathT || 0) + dt; if (G.pathT < .12) return; G.pathT = 0;
   const p = G.path || (G.path = []), l = p[p.length - 1]; if (!l || Math.hypot(B.x - l[0], B.z - l[1]) > .3) p.push([B.x, B.z, B.r]);
 }
-function update(dt) {
-  G.clock += dt; G.frame = (G.frame || 0) + 1;
-  if (G.mode === 'play' && G.tut) tutTick();
-  if (G.mode === 'play' && !G.tut) {
-    G.t -= dt;
-    const sec = Math.ceil(G.t); if (sec !== G.lastSec) { G.lastSec = sec; if (sec === 10) { callout('10 GIÂY CUỐI!', 'gold', true); buzz(30); } if (sec <= 10 && sec > 0) sfx.tick(sec <= 5); }
-    if (G.t <= 0) { G.t = 0; endGame(); }
-  }
-  const playing = G.mode === 'play';
+// your ball: where you steer it, the marker, the automatic dash in the frenzy, then its physics
+function rollPlayer(dt, playing) {
   let [ix, iy] = playing ? readInput() : [0, 0];
   const pd = playing ? seekDir(dt) : null;
   updateMark(dt);
@@ -1406,12 +1402,32 @@ function update(dt) {
   if (playing && (wx || wz)) { G.moved += dt; if (G.moved > .6) $('#hint').hidden = true; }
   if (playing) [wx, wz] = assist(wx, wz);
   physics(B, wx, wz, dt, playing);
-  for (const rv of rivals) { const [ax, az] = (playing && !G.tut) || G.mode === 'end' ? rivalAI(rv, dt) : [0, 0]; physics(rv, ax, az, dt, playing); }
-  if (playing && (!G.tut || tut.meet)) ballsMeet();
+}
+function dangerEdge(playing) {
   // a rival that could swallow you is close: red screen edge and a heartbeat
   { const near = playing && !G.tut && rivals.some(rv => rv.alive && canSwallow(rv) && Math.hypot(rv.x - B.x, rv.z - B.z) < rv.r + B.r + 5);
     if (near !== G.dangerOn) { G.dangerOn = near; document.body.classList.toggle('danger', near); }
     if (near && G.clock - (G.beatAt || 0) > .55) { G.beatAt = G.clock; tone(70, .12, 'sine', .25, .8); tone(60, .1, 'sine', .2, .8, .14); } }
+}
+function playerTimers(dt) {
+  // combo and frenzy timers
+  if (B.comboT > 0) { B.comboT -= dt; $('#cmTime').style.transform = `scaleX(${Math.max(0, B.comboT / comboWin()).toFixed(2)})`; if (B.comboT <= 0) { B.combo = 0; comboEl.hidden = true; } }
+  if (B.fever > 0) { B.fever -= dt; const p = .35 + .25 * Math.sin(G.clock * 14); B.mat.emissive.setRGB(p, p * .45, p * .7); if (B.fever <= 0) endFever(); }
+  B.dashCd = Math.max(0, B.dashCd - dt);
+}
+function update(dt) {
+  G.clock += dt; G.frame = (G.frame || 0) + 1;
+  if (G.mode === 'play' && G.tut) tutTick();
+  if (G.mode === 'play' && !G.tut) {
+    G.t -= dt;
+    const sec = Math.ceil(G.t); if (sec !== G.lastSec) { G.lastSec = sec; if (sec === 10) { callout('10 GIÂY CUỐI!', 'gold', true); buzz(30); } if (sec <= 10 && sec > 0) sfx.tick(sec <= 5); }
+    if (G.t <= 0) { G.t = 0; endGame(); }
+  }
+  const playing = G.mode === 'play';
+  rollPlayer(dt, playing);
+  for (const rv of rivals) { const [ax, az] = (playing && !G.tut) || G.mode === 'end' ? rivalAI(rv, dt) : [0, 0]; physics(rv, ax, az, dt, playing); }
+  if (playing && (!G.tut || tut.meet)) ballsMeet();
+  dangerEdge(playing);
   // respawn eaten rivals far from you, small again
   G.respawn = G.respawn.filter(rs => { rs.t -= dt; if (rs.t > 0 || !playing) return true; const [x, z] = roadSpot([[B.x, B.z]], 18); spawnRival(rs.k, x, z, Math.max(.42, B.rT * bandOf(rs.k) * (rs.k >= 2 ? .62 : .8))); return false; });
   // rivals that fell behind their band drift back up towards it (they have been eating somewhere off screen)
@@ -1422,10 +1438,7 @@ function update(dt) {
     // a rival that fell behind catches up only while off screen (it has been eating somewhere you can't see)
     for (const rv of rivals) { const want = B.rT * bandOf(rv.k) * .85; if (rv.rT < want * .8) { if (!rivalSeen(rv)) rv.rT = Math.min(want * .8, rv.rT + G.pGrow * bandOf(rv.k) * .6 * dt); } else if (rv.rT > want * 1.27) rv.rT += (want * 1.27 - rv.rT) * Math.min(1, dt * .1); if (rv.pers === 'glutton') rv.rT = Math.min(rv.rT, LA_MAX); if (rv.pers === 'tease' && G.t > DUR - TIM_CALM) rv.rT = Math.min(rv.rT, B.rT * TIM_CALM_Q); }
   }
-  // combo and frenzy timers
-  if (B.comboT > 0) { B.comboT -= dt; $('#cmTime').style.transform = `scaleX(${Math.max(0, B.comboT / comboWin()).toFixed(2)})`; if (B.comboT <= 0) { B.combo = 0; comboEl.hidden = true; } }
-  if (B.fever > 0) { B.fever -= dt; const p = .35 + .25 * Math.sin(G.clock * 14); B.mat.emissive.setRGB(p, p * .45, p * .7); if (B.fever <= 0) endFever(); }
-  B.dashCd = Math.max(0, B.dashCd - dt);
+  playerTimers(dt);
   city.debris = city.debris.filter(d => !d.dead); settleFloaters(dt); updateFx(dt);
   moveCity(dt); if (playing) { regrow(dt); trackPath(dt); } popIn(dt);
   B.lastDrop += dt;
@@ -1450,10 +1463,13 @@ function regrow(dt) {
     }
     if (best < 0) break;
     const o = gone[best]; gone[best] = gone[gone.length - 1]; gone.pop(); G.regrowAcc -= 1;
-    if (o.mov && o.mov.t === 'walk') { o.x = o.mov.x0 + rnd(.3, o.mov.w - .3); o.z = o.mov.z0 + rnd(.3, o.mov.d - .3); o.mov.vx = o.mov.vz = 0; }
-    o.alive = true; o.tilt = 0; o.y = 0; o.sc0 = o.sc; o.popT = 0; o.sc = o.sc0 * .05; setInst(o); city.pops.push(o);
+    comeBack(o);
   }
   G.regrowAcc = Math.min(G.regrowAcc, 3);
+}
+function comeBack(o) {
+    if (o.mov && o.mov.t === 'walk') { o.x = o.mov.x0 + rnd(.3, o.mov.w - .3); o.z = o.mov.z0 + rnd(.3, o.mov.d - .3); o.mov.vx = o.mov.vz = 0; }
+    o.alive = true; o.tilt = 0; o.y = 0; o.sc0 = o.sc; o.popT = 0; o.sc = o.sc0 * .05; setInst(o); city.pops.push(o);
 }
 // a regrown thing pops up out of the ground with a little bounce
 function popIn(dt) {
@@ -1469,6 +1485,7 @@ function moveCity(dt) {
   for (const o of city.movers) {
     if (!o.alive) continue; const m = o.mov;
     if (m.t === 'drive') {
+      if (MP.on) { mpCar(o); setInst(o); continue; }                            // a match: the server drives
       if (m.broken) { m.cur = 0; continue; }                                    // broken down (explore events): stays put
       if (m.emg) m.ghost = 1;                                                   // siren on: everyone makes way
       const bx = B.x - o.x, bz = B.z - o.z, ahead = bx * m.fx + bz * m.fz, side = Math.abs(bx * m.fz - bz * m.fx);
@@ -1551,7 +1568,7 @@ function hud() {
   for (const rv of rivals) {
     // on screen the tag floats above the ball; off screen it sticks to the nearest edge so you always know where rivals are
     let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
-    const W = innerWidth, Ht = innerHeight, top = MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - 108,   // (room for the mission pills)
+    const W = innerWidth, Ht = innerHeight, top = MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - (MP.on ? 132 : 108),   // (room for the mission pills)
       edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
     if (edge) y = Math.min(bot, Math.max(top + 14, y));
     rv.tag.hidden = G.mode === 'title' || !!rv.tutOff; rv.tag.classList.toggle('edge', edge);
@@ -1680,6 +1697,7 @@ const TD_HEAD = `<div class="tdhead">${TD_BRAND}<a href="https://techday.momo.vn
 const TD_BAND = `<a class="tdband" href="https://techday.momo.vn/" target="_blank" rel="noopener"><img src="${TD_KEYS}" alt=""><div><b>Imagine The Future Workspace</b><span>Human centered ✦ AI powered</span></div><i>→</i></a>`;
 // small line icons for links and notes (they take the text colour)
 const MINI = {
+  people: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.8 19.5c.5-3.6 3-5.6 6.2-5.6s5.7 2 6.2 5.6M15.6 4.8a3.4 3.4 0 0 1 0 6.4M17.6 14.4c2 .7 3.3 2.4 3.6 5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   map: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   book: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   share: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5M7.5 8 12 3.5 16.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -1704,6 +1722,7 @@ function title() {
     <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
     <div class="opts"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
     <button class="go" id="start">Bắt đầu lăn</button>
+    ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
     ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
     ${store.get('explore', false) ? `<button class="linkbtn exLink" id="toExplore">${MINI.map}Khám phá thành phố</button>` : `<button class="linkbtn exLink locked" id="toExplore" disabled>${MINI.lock}Khám phá thành phố<small>Hoàn thành 1 ván để mở</small></button>`}
     <button class="linkbtn" id="toAbout">Giới thiệu</button>
@@ -1715,7 +1734,7 @@ function title() {
     hint.onclick = () => ex.scrollIntoView({block: 'center', behavior: CALM ? 'auto' : 'smooth'}); }
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
   $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
-  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
+  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
 }
 function about(back) {
   const rings = [34, 58, 82, 106, 130, 154].map(r => `<rect x="${170 - r}" y="${100 - r}" width="${2 * r}" height="${2 * r}" rx="${Math.round(r * .32)}"/>`).join('');
@@ -1815,15 +1834,15 @@ function missPick() {
   const land = id => city.landmarks.find(o => o.k.id === id);
   if (best >= 10) {   // the giant piggy bank, the wallet and Tím: a stretch for most, fine for anyone who has been that big
     for (const id of ['pigM', 'walletM']) { const o = land(id); if (o) pool[1].push({type: 'eat', label: o.k.label, n: 1, icon: o.k, land: true}); }
-    if (rivals[2]) pool[1].push({type: 'rival', rv: rivals[2], n: 1});
+    if (rivals[2] && !MP.on) pool[1].push({type: 'rival', rv: rivals[2], n: 1});
   }
   if (best >= 15) {
     pool[2].push({type: 'combo', n: 2500}, {type: 'fever', n: 10}, {type: 'size', m: 30, by: 50}, {type: 'clean', m: 25});
     const momo = land('momo'); if (momo) pool[2].push({type: 'eat', label: momo.k.label, n: 1, icon: momo.k, land: true, by: 40});
-    if (best >= 25 && rivals[3]) pool[2].push({type: 'rival', rv: rivals[3], n: 1});   // Lá: only 35 m will do
+    if (best >= 25 && rivals[3] && !MP.on) pool[2].push({type: 'rival', rv: rivals[3], n: 1});   // Lá: only 35 m will do
   } else {
     pool[2].push({type: 'combo', n: 1200}, {type: 'fever', n: 6}, {type: 'size', m: 22, by: 50}, {type: 'clean', m: 15});
-    if (rivals[2]) pool[2].push({type: 'rival', rv: rivals[2], n: 1});
+    if (rivals[2] && !MP.on) pool[2].push({type: 'rival', rv: rivals[2], n: 1});
     const pig = land('pigM'); if (pig) pool[2].push({type: 'eat', label: pig.k.label, n: 1, icon: pig.k, land: true, by: 50});
   }
   const pickOne = (t, used) => { const opts = pool[t].filter(q => !used.has(q.type === 'cat' ? 'cat' : q.type) && !(q.type === 'eat' && [...used].includes('eat:' + q.label))); return opts.length ? Object.assign({}, pick(opts)) : null; };
@@ -1834,7 +1853,7 @@ function missPick() {
   // now and then a special one in place of an easy card: Schrödinger's cat. How many have you swallowed? Nobody knows until the box is opened
   // or, for players who have been 20 m, the big one in place of the hard card: swallow all four MoMo landmarks
   const LANDS = [['walletM', 'Ví MoMo'], ['primary', 'Tháp Primary'], ['pigM', 'Heo đất'], ['momo', 'Toà MoMo']], hi = MS.deal.findIndex(q => q.tier === 2);
-  if (best >= 20 && hi >= 0 && LANDS.every(([id]) => { const o = land(id); return o && o.alive; }) && Math.random() < .2)
+  if (best >= 20 && hi >= 0 && !MP.on && LANDS.every(([id]) => { const o = land(id); return o && o.alive; }) && Math.random() < .2)
     MS.deal[hi] = {type: 'lands', labels: LANDS.map(([id]) => KINDS[id].label), short: LANDS.map(([, n]) => n), got: [], n: 4, icon: KINDS.momo, tier: 3, cost: 2, bonus: 2.5, have: 0, done: false, fail: false, text: 'Nuốt trọn 4 biểu tượng MoMo', note: 'Toà MoMo, tháp Primary, heo đất, ví MoMo'};
   const cats = live.filter(o => o.k.id === 'catQ').length, has = (id, n = 1) => live.filter(o => o.k.id === id).length >= n, SP = [];
   if (cats >= 4) SP.push({type: 'eat', label: KINDS.catQ.label, n: 3, icon: KINDS.catQ, quantum: true, text: 'Mở 3 hộp mèo của Schrödinger', note: 'Nuốt mấy con rồi? Mở hộp mới biết'});
@@ -1933,7 +1952,7 @@ function missDeal(then) {
   ov.innerHTML = `<div class="dealT">Nhiệm vụ ván này</div><div class="dealSub">Chọn trong <b>${BUDGET} điểm</b>: 2 nhiệm vụ dễ, hoặc 1 nhiệm vụ vừa hay khó</div>${store.get('dealTip', false) ? '' : '<div class="dealHint">Chạm vào thẻ để chọn · xong được cộng mét · thẻ <b>Cược</b> trượt sẽ bị trừ</div>'}
     <div class="dealRow n${n}">${D.map((q, i) => `<div class="dcard t${q.tier}" style="--i:${i};--m:${(n - 1) / 2}" data-i="${i}"><div class="din"><div class="dback"><i></i></div>
     <div class="dface"><span class="dtier">${TIER[q.tier]}</span>${MISS_PEN[q.tier] ? '<i class="dbadge">Cược</i>' : ''}<div class="dic">${missIcon(q, 60)}</div><p></p>${q.note ? '<em></em>' : ''}<small>+${fmtBig(mB(q))} m · ${mC(q)} điểm</small>${MISS_PEN[q.tier] ? `<b class="dbet">Trượt: −${fmtBig(MISS_PEN[q.tier])} m</b>` : ''}<i class="dpick">✓</i></div></div></div>`).join('')}</div>
-    <div class="dealGo"><button class="go" type="button" disabled>Chọn nhiệm vụ</button><span>Tự bắt đầu sau <b>30</b> giây</span><button class="dealNo" type="button">Chơi không nhận nhiệm vụ</button></div><div class="dealSkip">Chạm để lật nhanh</div>`;
+    <div class="dealGo"><button class="go" type="button" disabled>Chọn nhiệm vụ</button><span>Tự bắt đầu sau <b>${MP.on ? MP.dealT : 30}</b> giây</span><button class="dealNo" type="button">Chơi không nhận nhiệm vụ</button></div><div class="dealSkip">Chạm để lật nhanh</div>`;
   document.body.appendChild(ov);
   const cards = [...ov.querySelectorAll('.dcard')], btn = ov.querySelector('.dealGo .go'), sel = new Set(), order = [];
   cards.forEach((c, i) => { const q = D[i]; c.querySelector('p').textContent = q.text; if (q.note) c.querySelector('em').textContent = q.note; missPaint(c, q); });
@@ -1947,7 +1966,7 @@ function missDeal(then) {
     else { while (order.length && mC(D[i]) > BUDGET - spent()) sel.delete(order.shift());   // not enough points: the earlier picks make way
       sel.add(i); order.push(i); }
     tone(sel.has(i) ? 990 : 660, .05, 'triangle', .05); buzz(6); refresh(); };
-  const T = []; let state = 'dealing', left = 30, iv = 0;
+  const T = []; let state = 'dealing', left = MP.on ? MP.dealT : 30, iv = 0;
   const at = (ms, f) => T.push(setTimeout(f, ms));
   const ready = () => {
     if (state !== 'dealing') return; state = 'ready'; T.forEach(clearTimeout);
@@ -1966,6 +1985,7 @@ function missDeal(then) {
     ov.classList.add('out'); tone(660, .08, 'triangle', .06, 1.4);
     setTimeout(() => { bar.classList.remove('wait'); ov.remove(); then(); }, 380);
   };
+  missDeal.close = () => { if (state === 'dealing') ready(); finish(true); };   // (a match starts for everyone at once)
   ov.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation();
     if (state === 'dealing') { ready(); return; }
     const c = e.target.closest('.dcard'); if (c) toggle(+c.dataset.i); else if (e.target.closest('.dealGo .go')) finish(); else if (e.target.closest('.dealNo')) finish(true, true); });
@@ -2065,6 +2085,7 @@ tutEl.querySelector('.skip').onclick = () => { store.set('tut', true); startGame
 tutEl.querySelector('.go').onclick = () => { const st = tut.steps[tut.step]; if (st && st.info) tutStep(tut.step + 1); else { store.set('tut', true); startGame(); } };   // the read-only steps move on with a tap
 
 function pause() {
+  if (MP.on) { mpMenuInGame(); return; }
   if (G.mode !== 'play') return; G.mode = 'pause'; input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; jid = null;
   panel(`<div class="kicker">TẠM DỪNG</div><h2>Cache đang nghỉ</h2><p>Cỡ hiện tại <b>${fmtM(B.rT)}</b> · còn <b>${Math.ceil(G.t)} giây</b>.</p>
     <label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label>
@@ -2780,10 +2801,13 @@ function slotSpin(el, title, pool = TITLE_ALL, onDone) {
     if (k < 1) requestAnimationFrame(step); else { el.classList.remove('spin'); end(); tone(1319, .08, 'triangle', .06); tone(1760, .14, 'triangle', .06, 1, .08); buzz(15); onDone && onDone(); } };
   setTimeout(() => requestAnimationFrame(step), 280);   // ...and the reel starts as it hits the bottom
 }
-function results() {
-  $('#tags').hidden = true;
+function missScore() {
   for (const q of MS.list) if (q.quantum) q.done = q.have >= q.n;   // the box is opened only now
   G.missM = G.dead ? 0 : Math.round(MS.list.reduce((t, q) => t + (q.done ? mB(q) : -MISS_PEN[q.tier]), 0) * 10) / 10;   // a hard one is a bet: missed, it costs you
+}
+function results() {
+  $('#tags').hidden = true;
+  missScore();
   const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : (G.quizM || 0) + G.missM)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
   if (rec) store.set('best', m);
   const exNew = !dead && !store.get('explore', false); if (exNew) store.set('explore', true);   // playing one game to the end unlocks the explore mode
@@ -2935,8 +2959,9 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   if (FRAME_MIN && now - last < FRAME_MIN - 1) return;
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const real = (now - last) / 1000, dt = Math.min(.05, real); last = now;
   if (G.mode === 'explore') exUpdate(dt);
+  else if (MP.on) { const t = Math.min(.25, real), n = Math.ceil(t / .05); for (let k = 0; k < n; k++) mpUpdate(t / n); updateCamera(dt); }   // a slow phone must not fall behind the shared clock
   else if (G.mode !== 'pause') {
     const k = G.mode === 'end' ? Math.max(.15, 1 - (G.clock - G.ended) * 1.2) : 1;
     const slow = G.slow > 0 && !CALM ? .3 : 1; G.slow = Math.max(0, G.slow - dt);
@@ -2947,6 +2972,7 @@ function loop(now) {
   renderer.render(scene, camera);
   if (LITE) adaptRes(dt);
 }
+/*MP*/
 /*TESTHOOK*/
-buildCity(); resetBalls(); updateCamera(0, true); title();
+buildCity(); resetBalls(); updateCamera(0, true); title(); mpBoot();
 requestAnimationFrame(loop);
