@@ -47,8 +47,8 @@ class Room {
 
   /* ---- a match ---- */
   begin() {
-    if (this.busy || !this.online.length) return;
-    this.humans.filter(p => !p.send).forEach(p => { this.seats[p.slot] = null; });
+    if (this.busy || !this.online.length && !this.cup) return;
+    if (!this.cup) this.humans.filter(p => !p.send).forEach(p => { this.seats[p.slot] = null; });
     this.cityBuf = getCity(); const c = this.city = readCity(this.cityBuf), [n0, n1] = c.head.n;
     this.hash = new Map(); for (let i = 0; i < n0 + n1; i++) { const k = hkey(Math.floor(c.x[i] / CS), Math.floor(c.z[i] / CS)); (this.hash.get(k) || this.hash.set(k, []).get(k)).push(i); }
     this.walk0 = n0; this.car0 = n0 + n1;
@@ -66,9 +66,12 @@ class Room {
   }
   start(p) { return this.info({t: 'start', you: p.slot, dur: DUR, left: this.left, clock: this.clock, balls: this.seats.map(q => ({x: q.ball.x, z: q.ball.z, r: q.ball.r, life: q.ball.life, dead: q.ball.dead}))}); }
   snapshot() { const c = this.city, b = Buffer.alloc(1 + Math.ceil(c.N / 8)); b[0] = 3; for (let i = 0; i < c.N; i++) if (c.alive[i]) b[1 + (i >> 3)] |= 1 << (i & 7); return b; }
-  ready(p) { if (this.state !== 'deal') return; p.ready = true; if (this.online.every(q => q.ready)) this.left = Math.min(this.left, .05); }
+  ready(p) { if (this.state !== 'deal') return; p.ready = true; if (!this.hold && this.online.every(q => q.ready)) this.left = Math.min(this.left, .05); }
+  standings() {
+    return this.seats.filter(p => p && p.ball).sort((a, b) => b.ball.r - a.ball.r).map(({slot, name, bot, ball: b}) => ({slot, name, bot, m: Math.max(0, Math.round((b.r * M_PER_R + b.bonus) * 10) / 10), bonus: b.bonus, eaten: b.eaten, swallows: b.swallows, deaths: b.deaths})).sort((a, b) => b.m - a.m);
+  }
   finish() {
-    const rows = this.seats.map(({slot, name, bot, ball: b}) => ({slot, name, bot, m: Math.max(0, Math.round((b.r * M_PER_R + b.bonus) * 10) / 10), bonus: b.bonus, eaten: b.eaten, swallows: b.swallows, deaths: b.deaths})).sort((a, b) => b.m - a.m);
+    const rows = this.rows = this.standings();
     this.state = 'lobby'; this.seats = this.seats.map(p => p.bot ? null : p); this.seats.forEach(p => { if (p) { p.ball = null; p.ready = false; } });
     this.city = this.hash = this.cars = null; this.auto = this.pub ? PUBLIC_WAIT + 10 : 0; this.newHost(); this.all({t: 'end', rows}); this.roster();
   }
@@ -104,12 +107,13 @@ class Room {
   /* ---- the tick ---- */
   tick(dt) {
     for (const p of this.humans) if (!p.send) { p.away += dt; if (p.away > GONE_T) this.leave(p); }
-    if (!this.online.length) { this.empty += dt; return; } this.empty = 0;
+    if (!this.online.length && !this.cup) { this.empty += dt; return; } this.empty = 0;
     if (this.state === 'lobby') {
       if (this.pub && (this.auto -= dt) <= 0) this.begin(); else if (this.pub && this.full && this.auto > 3) { this.auto = 3; this.roster(); }
       return;
     }
     if (this.state !== 'play') {
+      if (this.hold && this.state === 'deal') return;   // a cup starts all its rooms together (cup.js)
       this.left -= dt; if (this.left > 0) return;
       if (this.state === 'deal') { this.state = 'count'; this.left = COUNT_T; this.all({t: 'count', left: COUNT_T}); }
       else if (this.state === 'count') { this.state = 'play'; this.left = DUR; this.all({t: 'go'}); }
@@ -217,4 +221,4 @@ class Room {
   }
   bonus(p, m) { if (this.state === 'end' || this.state === 'play' && this.left < .5) p.ball.bonus = clamp(Math.round((+m || 0) * 10) / 10, -1, 2.5); }
 }
-module.exports = {Room, HZ, SEATS, DUR, DEAL_T, COUNT_T};
+module.exports = {Room, HZ, SEATS, DUR, DEAL_T, COUNT_T, GONE_T};
