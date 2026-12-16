@@ -20,6 +20,19 @@ const mpEsc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + '
 const mpTell = m => { if (MP.ws && MP.ws.readyState === 1) MP.ws.send(m instanceof ArrayBuffer ? m : JSON.stringify(m)); };
 const mpM = r => fmtBig(Math.round(r * M_PER_R * 10) / 10) + ' m';
 
+/* ---- the free server sleeps after 15 quiet minutes and needs about one to get up: call it as soon as the game opens, and
+   again every 10 minutes while somebody is here (page on screen, touched in the last half hour) ---- */
+const MP_WAKE = 600;
+let mpWokeAt = -1e9, mpTouchAt = 0;
+function mpWake() {
+  const u = mpUrl(), now = mpClock(); if (!u || document.hidden || now - mpWokeAt < MP_WAKE || now - mpTouchAt > 1800) return;
+  mpWokeAt = now; fetch(u.replace(/^ws/, 'http') + '/health', {mode: 'no-cors', cache: 'no-store'}).catch(() => { mpWokeAt = mpClock() - MP_WAKE + 60; });   // no luck: again in a minute
+}
+function mpWakeInit() {
+  mpTouchAt = mpClock(); const touched = () => { mpTouchAt = mpClock(); mpWake(); };
+  ['pointerdown', 'keydown'].forEach(t => addEventListener(t, touched, {capture: true, passive: true})); document.addEventListener('visibilitychange', mpWake); setInterval(mpWake, 30000); mpWake();
+}
+
 /* ---- the connection ---- */
 const MP_WHY = {full: 'Server đang kín phòng. Đợi vài phút rồi thử lại nhé.', roomfull: 'Phòng này đã đủ 4 người.', noroom: 'Không tìm thấy phòng. Kiểm tra lại mã nhé.', playing: 'Phòng đang chơi dở. Đợi hết ván rồi vào lại nhé.',
   version: 'Game vừa có bản mới. Tải lại trang rồi chơi tiếp nhé.', restart: 'Server vừa khởi động lại nên ván này phải dừng.', crash: 'Phòng gặp lỗi nên phải dừng. Tạo phòng mới giúp nhé.', lost: 'Mất kết nối với server. Kiểm tra mạng rồi thử lại nhé.', wake: 'Chưa gọi được server. Kiểm tra mạng rồi thử lại nhé.'};
@@ -248,4 +261,4 @@ function mpResults(rows) {
   if (me === 0) { const r = panelEl.getBoundingClientRect(); for (let k = 0; k < 16; k++) sparkle(r.left + r.width / 2, r.top + 60, true, 120, 60); sfx.level(); }
 }
 // opened from a room's link or QR code (…#p=ABCD): straight to the join screen
-function mpBoot() { const m = /^#p=([A-Za-z]{4})$/.exec(location.hash); if (m && mpUrl()) mpMenu('', m[1].toUpperCase()); }
+function mpBoot() { mpWakeInit(); const m = /^#p=([A-Za-z]{4})$/.exec(location.hash); if (m && mpUrl()) mpMenu('', m[1].toUpperCase()); }

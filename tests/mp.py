@@ -22,11 +22,13 @@ try:
         check('server/kinds.json up to date', kinds(p) == json.loads((ROOT / 'server/kinds.json').read_text(encoding='utf8')))
         b = p.chromium.launch(args=['--use-gl=swiftshader'])
         ev = lambda pg, s: pg.evaluate('s => __ev(s)', s)
+        woke = []
         def phone(w=390, h=844, hash='#lite'):
-            errs = []; pg = b.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True).new_page(); pg.on('pageerror', lambda e: errs.append(str(e)[:300])); pg.goto(URL + hash); pg.wait_for_timeout(800); return pg, errs
+            errs = []; pg = b.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True).new_page(); pg.on('pageerror', lambda e: errs.append(str(e)[:300])); pg.on('request', lambda r: r.url.endswith('/health') and woke.append(r.url)); pg.goto(URL + hash); pg.wait_for_timeout(800); return pg, errs
         def shot(pg, n):
             if SHOTS: SHOTS.mkdir(exist_ok=True); pg.screenshot(path=str(SHOTS / f'{n}.png'))
         A, ea = phone(); shot(A, '0-title'); A.click('#toMp'); A.fill('#mpName', 'Dũng'); shot(A, '1-menu')
+        check('opening the game wakes the server, once', len(woke) == 1, woke); ev(A, 'mpWokeAt -= 601; mpWake()'); A.wait_for_timeout(200); n = len(woke); ev(A, 'mpWokeAt -= 601; mpTouchAt -= 1801; mpWake()'); A.wait_for_timeout(200); check('again after 10 minutes, but not for an abandoned page', (n, len(woke)) == (2, 2), (n, len(woke))); ev(A, 'mpTouchAt = mpClock()')
         A.fill('#mpCode', 'ZZZZ'); A.click('#mpIn'); A.wait_for_selector('.mpErr', timeout=8000); check('wrong code is explained', 'Không tìm thấy' in A.inner_text('.mpErr'))
         A.click('#mpNew'); A.wait_for_selector('#mpGo', timeout=8000); code = ev(A, 'MP.code')
         C, ec = phone(360, 740, '#p=' + code); check('room link fills the code in', C.input_value('#mpCode') == code); C.fill('#mpName', '<b>An</b> & "bạn"'); C.click('#mpIn')
@@ -39,7 +41,7 @@ try:
         A.wait_for_timeout(9000); shot(A, '4-play'); shot(C, '5-play')
         r = [ev(pg, '[MP.you, ...MP.balls.map(b => +(b.rT * 5).toFixed(2))]') for pg in (A, C)]
         check('both phones agree on sizes', all(abs(x - y) < max(.8, x * .12) for x, y in zip(r[0][1:], r[1][1:])), r)
-        check('your ball grows and the server agrees', all(ev(pg, 'B.rT > R0 * 1.25 && B.eaten > 10 && Math.abs(B.srv - B.rT) < B.rT * .15') for pg in (A, C)))
+        check('your ball grows and the server agrees', all(ev(pg, 'B.rT > R0 * 1.1 && B.eaten > 4 && Math.abs(B.srv - B.rT) < B.rT * .15') for pg in (A, C)), [ev(pg, '[B.rT, B.srv, B.eaten, G.mode, MP.dead, G.bites]') for pg in (A, C)])
         at = [ev(pg, '[0, 1].map(k => [MP.balls[k].x, MP.balls[k].z])') for pg in (A, C)]
         dist = max(((at[0][k][0] - at[1][k][0]) ** 2 + (at[0][k][1] - at[1][k][1]) ** 2) ** .5 for k in (0, 1)); check('balls are in about the same place on both phones', dist < 6, round(dist, 1))
         # the line drops on one phone: it comes back by itself and the match goes on

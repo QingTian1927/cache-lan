@@ -72,7 +72,7 @@ ALLOW_ORIGINS=dev node server/index.js     # cổng 8787
 python3 -m http.server 8000                # mở http://<IP máy này>:8000 trên các điện thoại
 ```
 
-**Trên Render:** `render.yaml` có sẵn dịch vụ `cache-lan-mp` (gói miễn phí, Singapore). Gói này ngủ sau 15 phút không có ai, mất khoảng 1 phút để thức; game tự gọi dậy. `https://cache-lan-mp.onrender.com/health` cho biết số phòng, số người và `load` (phần thời gian server bận).
+**Trên Render:** `render.yaml` có sẵn dịch vụ `cache-lan-mp` (gói miễn phí, Singapore). Gói này ngủ sau 15 phút không có ai, mất khoảng 1 phút để thức. Game gọi server dậy ngay khi mở trang, rồi gọi lại mỗi 10 phút khi còn người chơi. Ngày sự kiện thì vào tab **Actions** trên GitHub → **Giữ server thức** → **Run workflow**, chọn số giờ (tối đa 5 giờ mỗi lần; bấm thêm một lần thì lượt sau chạy nối tiếp). `https://cache-lan-mp.onrender.com/health` cho biết số phòng, số người và `load` (phần thời gian server bận).
 
 Trong bản trên claude.ai không có nút này, vì ở đó không được nối mạng ra ngoài.
 
