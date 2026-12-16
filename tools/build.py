@@ -13,7 +13,7 @@ CDN = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js'
 brand = json.loads((ROOT / 'assets/brand.json').read_text(encoding='utf8'))
 head = (ROOT / 'src/head.html').read_text(encoding='utf8')
 body = (ROOT / 'src/body.html').read_text(encoding='utf8')
-js = (ROOT / 'src/game.js').read_text(encoding='utf8')
+js = ''.join((ROOT / 'src' / f).read_text(encoding='utf8') for f in ('sim.js', 'game.js'))
 qr = (ROOT / 'src/vendor/qrcode.min.js').read_text(encoding='utf8')   # QR code for the share card (MIT)
 js = js.replace('{{LOCK}}', brand['lock']).replace('{{KEYS}}', brand['keys']).replace('{{KEYSW}}', brand['keysw'])
 TOP = '<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
