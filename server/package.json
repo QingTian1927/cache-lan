@@ -1,0 +1,10 @@
+{
+  "name": "cache-lan-mp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server phòng chơi nhiều người của Cache Lăn",
+  "license": "GPL-3.0-only",
+  "engines": {"node": ">=20"},
+  "scripts": {"start": "node index.js", "cities": "node city.js 60"},
+  "dependencies": {"ws": "^8.18.0"}
+}

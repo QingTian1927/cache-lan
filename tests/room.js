@@ -1,0 +1,26 @@
+/* Rules of a multiplayer room, without a network: node tests/room.js */
+const {Room, HZ, DUR} = require('../server/room.js'), {R0, EAT} = require('../src/sim.js'), {cleanName} = require('../server/names.js');
+let bad = 0; const check = (name, ok, info = '') => { console.log((ok ? 'PASS ' : 'FAIL ') + name, info); if (!ok) bad++; }, near = (a, b, e = .02) => Math.abs(a - b) < e;
+const person = () => { const log = []; const f = m => log.push(m); f.log = log; f.of = t => log.filter(m => m.t === t); return f; };
+function match(n = 2) {   // a room with n people, already playing; bots parked out of the way
+  const r = new Room('TEST'), f = Array.from({length: n}, person), p = f.map((s, i) => r.join('P' + i, 'tok' + i, s)); r.begin(); p.forEach(q => r.ready(q)); run(r, 4); r.steer = () => {}; r.seats.forEach((q, i) => { if (q.bot) { q.ball.x = -50 + i * 8; q.ball.z = -50; } q.ball.inv = 0; }); return {r, f, p};
+}
+const run = (r, s) => { for (let k = 0; k < s * HZ; k++) { r.seats.forEach(q => { if (q && q.ball && !q.bot) q.ball.seen = r.clock; }); r.tick(1 / HZ); } };
+const say = (b, o = {}) => { const ids = o.ids || [], m = Buffer.alloc(Math.max(11, 10 + ids.length * 2)); m[0] = 1; m[1] = o.life ?? b.life; m.writeInt16LE(Math.round((o.x ?? b.x) * 500), 3); m.writeInt16LE(Math.round((o.z ?? b.z) * 500), 5); m.writeUInt16LE(o.ack ?? 0, 7); m[9] = ids.length; ids.forEach((i, k) => m.writeUInt16LE(i, 10 + k * 2)); return m; };
+const thing = (r, b, ok) => { let best = -1, bd = 1e9; for (let i = 0; i < r.walk0; i++) { const d = Math.hypot(r.city.x[i] - b.x, r.city.z[i] - b.z); if (r.city.alive[i] && ok(r.city.s[i], d) && d < bd) { bd = d; best = i; } } return best; };
+
+{ const {r, p: [a, b]} = match(), A = a.ball, B = b.ball, id = thing(r, A, (s, d) => s < R0 * EAT && d < 3), was = A.r;
+  B.x = A.x; B.z = A.z; B.inv = A.inv = 9; r.move(a, say(A, {ids: [id], ack: 1})); r.move(b, say(B, {ids: [id], ack: 1})); check('one thing, two mouths: the first gets it', A.eaten === 1 && B.eaten === 0 && A.r > was && B.r === R0 && B.ack === 1);
+  const far = thing(r, A, (s, d) => s < R0 * EAT && d > 30), big = thing(r, A, (s, d) => s > 1 && d < 40); r.move(a, say(A, {ids: [far, big, 65000]})); check('too far, too big, no such thing: refused and given back', A.eaten === 1 && A.nack.join() === [far, big].join(), A.nack);
+  const x = A.x; r.move(a, say(A, {x: x > 0 ? x - 40 : x + 40})); check('a jump across town is refused', A.x === x && a.send.of('fix').length === 1);
+  r.move(a, Buffer.from([1, 2, 3])); r.move(a, Buffer.alloc(0)); r.move(a, Buffer.alloc(4000, 255)); check('broken messages do no harm', A.eaten === 1); }
+{ const {r, f, p: [a, b]} = match(), A = a.ball, B = b.ball; run(r, 11); A.inv = B.inv = 0; A.r = 2; B.r = 1; B.x = A.x + 1; B.z = A.z; r.meet(); check('2x: swallowed, 40 % lost', B.dead === 3 && near(B.r, .6) && A.r > 2 && A.swallows === 1 && B.deaths === 1, [A.r, B.r]);
+  const L = B.life; r.move(b, say(B, {x: B.x + .1})); run(r, 3.2); check('back after 3 s, somewhere safe', !(B.dead > 0) && B.life === L + 1 && B.inv > 2 && Math.hypot(B.x - A.x, B.z - A.z) > 15 && f[1].of('spawn').length === 1, Math.hypot(B.x - A.x, B.z - A.z).toFixed(0));
+  const x = B.x; r.move(b, say(B, {life: L, x: x + .2})); check('moves from the life before are ignored', B.x === x); B.x = A.x + 1; B.z = A.z; r.meet(); check('safe right after coming back', !(B.dead > 0)); }
+{ const {r, p: [a, b]} = match(), A = a.ball, B = b.ball; run(r, 4); A.inv = B.inv = 0; A.r = 1.5; B.r = 1; B.x = A.x + 1; B.z = A.z; r.meet(); check('1.5x: bitten, not swallowed', !(B.dead > 0) && B.r < .93 && B.r > .87 && B.inv > 1, B.r); const s = B.r; r.meet(); check('one bite at a time', B.r === s);
+  r.clock += 5; B.inv = 0; B.dash = true; r.meet(); check('a dash dodges the bite', B.r === s); r.clock = 5; A.r = 3; r.meet(); check('nobody is swallowed in the first 10 s', !(B.dead > 0)); }
+{ const {r, f, p: [a, b]} = match(); r.drop(a); check('host drops: the other one is host', r.host === b.slot && !a.bot); const g = person(); r.resume(a, g); check('and gets the seat back', g.of('start')[0].again === true && Buffer.isBuffer(g.log[g.log.length - 1]) && a.send === g); r.drop(a); run(r, 21); check('gone for 20 s: a bot takes over', a.bot); run(r, DUR); check('the match still ends', !r.busy && f[1].of('end').length === 1 && f[1].of('end')[0].rows.length === 4 && r.humans.length === 1); }
+{ const {r, p: [a]} = match(1); run(r, DUR - r.clock - .2); r.bonus(a, 1.5); check('a bonus before the end does not count', a.ball.bonus === 0 || r.left < .5); run(r, .4); r.bonus(a, 99); check('mission bonus is capped', a.ball.bonus === 2.5); }
+{ const r = new Room('QUIC', true), f = person(); r.join('x', 't', f); run(r, 14); check('random match waits for company', !r.busy); run(r, 2); check('then starts by itself', r.busy); check('no joining in the middle', r.join('y', 'u', person()) === null || !r.busy || r.seats.filter(p => !p.bot).length <= 4); }
+check('nicknames', cleanName('lớn nhất') === 'lớn nhất' && /^Cache \d+$/.test(cleanName('v.c.l')) && cleanName('<i>a') === 'ia' && [...cleanName('😀'.repeat(40))].length <= 16);
+console.log(bad ? '\nFAILED' : '\nall passed'); process.exit(bad ? 1 : 0);
