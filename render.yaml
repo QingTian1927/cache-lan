@@ -16,3 +16,25 @@ services:
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
+  # multiplayer rooms (server/). The page expects it at wss://cache-lan-mp.onrender.com (mpUrl in src/mp.js): if Render gives the
+  # service another address, change it there. On the free plan it sleeps after 15 quiet minutes; the page wakes it up.
+  - type: web
+    name: cache-lan-mp
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: cd server && npm ci --omit=dev && node city.js 60
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    # a deploy ends every match being played, so only changes to the server itself cause one
+    buildFilter:
+      paths:
+        - server/**
+        - src/sim.js
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ALLOW_ORIGINS
+        value: https://cache-lan.onrender.com
+      - key: MAX_ROOMS
+        value: "14"

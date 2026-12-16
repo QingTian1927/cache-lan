@@ -4,13 +4,14 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 
 ![Cache Lăn trên điện thoại: màn chính, đối thủ, chế độ cuồng, câu hỏi thưởng, kết quả](docs/media/hero.jpg)
 
-- Một file HTML duy nhất, dùng three.js r128. Không cần server, không cần cài đặt.
+- Một file HTML duy nhất, dùng three.js r128. Chơi một mình không cần server; chơi cùng bạn bè cần server nhỏ trong `server/`.
 - Làm cho điện thoại trước: chạm để đi, có chế độ đồ hoạ nhẹ cho máy yếu. Trên máy tính chơi bằng bàn phím.
 - Thành phố được dựng ngẫu nhiên mỗi lần chơi, có xe cộ và người đi lại.
 
 ## Mục lục
 
 - [Cách chơi](#cách-chơi)
+- [Chơi cùng bạn bè](#chơi-cùng-bạn-bè)
 - [Các Cache đối thủ](#các-cache-đối-thủ)
 - [Hạng và quà](#hạng-và-quà)
 - [Thế giới trong game](#thế-giới-trong-game)
@@ -50,6 +51,30 @@ Chơi hết một ván 60 giây (không bị nuốt) là mở khoá vĩnh viễn
 - Thanh "Đi tới" bay nhanh tới Quảng trường MoMo, Tháp Primary, Heo đất, Ví MoMo, Hồ nước, Ruộng bậc thang.
 - **Chạm vào một đồ vật** để xem tên và biết nó đã có trong bộ sưu tập (từ các ván chơi thật) hay chưa.
 - Thoát ra màn chính thì thành phố được dựng lại, ván chơi tiếp theo y như bình thường.
+
+## Chơi cùng bạn bè
+
+Nút "Chơi cùng bạn bè" ở màn chính. Tối đa 4 người chung một thành phố, ván 2 phút, ghế trống do máy chơi.
+
+- **Vào phòng:** tạo phòng rồi gửi mã 4 chữ, mã QR hoặc link; hoặc ghép ngẫu nhiên (tự bắt đầu sau 15 giây).
+- **Khi chạm nhau:** to hơn từ 1,6 lần thì nuốt, từ 1,25 lần thì cắn, còn lại thì dội ra. Lướt né được cắn, không né được nuốt. 10 giây đầu không ai bị nuốt.
+- **Bị nuốt:** mất 40% kích thước, hồi sinh sau 3 giây ở chỗ khác, rồi 3 giây không ai làm gì được.
+- **Nhiệm vụ** có như chơi một mình. Không có quà, câu hỏi thưởng và tạm dừng.
+- **Rớt mạng** thì tự nối lại trong 20 giây, máy lái bóng thay trong lúc đó.
+
+**Ai quyết định gì:** máy người chơi tự lăn bóng của mình nên không bị trễ, rồi báo vị trí và món vừa ăn. Server (`server/room.js`) kiểm tra (món còn không, đủ nhỏ không, đủ gần không, bóng có chạy quá nhanh không) và giữ kích thước, cắn, nuốt, máy chơi thay, xe cộ, đồ mọc lại. Người đi bộ thì mỗi máy tự cho đi trong ô của họ.
+
+**Chạy thử trong mạng nội bộ:**
+
+```bash
+npm ci --prefix server
+ALLOW_ORIGINS=dev node server/index.js     # cổng 8787
+python3 -m http.server 8000                # mở http://<IP máy này>:8000 trên các điện thoại
+```
+
+**Trên Render:** `render.yaml` có sẵn dịch vụ `cache-lan-mp` (gói miễn phí, Singapore). Gói này ngủ sau 15 phút không có ai, mất khoảng 1 phút để thức; game tự gọi dậy. `https://cache-lan-mp.onrender.com/health` cho biết số phòng, số người và `load` (phần thời gian server bận).
+
+Trong bản trên claude.ai không có nút này, vì ở đó không được nối mạng ra ngoài.
 
 ## Các Cache đối thủ
 
@@ -139,7 +164,7 @@ Tất cả model được dựng bằng code từ các khối cơ bản (hộp b
 - **Va chạm:** bộ xếp chỗ đảm bảo không có vật nào chồng lên nhau hay nằm trên mặt đường. Lưới băm không gian dùng để tìm vật ở gần.
 - **Điều khiển "Chạm để đi":** bóng tự lăn tới chỗ được chạm, rồi tự ăn tiếp 2 món gần nhất (30 món khi ở Chế độ cuồng). Ở Chế độ cuồng, trên điện thoại, nút lướt thỉnh thoảng tự bấm.
 
-Các thông số cân bằng chính nằm ở đầu `src/game.js`: `DUR` (thời gian), `GROW` (tốc độ lớn), `EAT` (ngưỡng nuốt), `RANK` (mốc hạng), `RIVAL_BAND`, `BITE_Q`, `SWALLOW_Q`, `GRACE`, `LA_MAX`, `TIM_EARLY`.
+Các thông số cân bằng chính nằm ở đầu `src/sim.js` (`GROW` tốc độ lớn, `EAT` ngưỡng nuốt, `BITE_Q`, `SWALLOW_Q`, `GRACE`) và `src/game.js` (`DUR` thời gian, `RANK` mốc hạng, `RIVAL_BAND`, `LA_MAX`, `TIM_EARLY`).
 
 ## Chạy, build và kiểm thử
 
@@ -175,6 +200,16 @@ python3 tests/smoke.py
 - điều khiển bằng bàn phím;
 - chế độ đồ hoạ nhẹ;
 - xe quay đầu mượt, không giật.
+
+**Sau khi sửa code:**
+
+```bash
+python3 tests/golden.py            # ván một người chơi cùng seed phải cho kết quả y hệt; chủ ý đổi lối chơi thì thêm --update
+node tests/room.js                 # luật của phòng chơi nhiều người
+python3 tests/mp.py                # server thật, mạng trễ giả lập, hai điện thoại chung phòng
+node tests/load.js 52              # đo tải (xem đầu file)
+python3 tools/dump_kinds.py        # sau khi thêm hoặc đổi cỡ model: cập nhật server/kinds.json
+```
 
 **Chụp ảnh tài liệu:**
 
@@ -226,7 +261,10 @@ render.yaml             cấu hình host static site trên Render
 src/
   head.html             <title>, meta, toàn bộ CSS
   body.html             khung HTML: HUD, các bảng, nút
-  game.js               toàn bộ game: model, thành phố, vật lý, AI, giao diện
+  sim.js                phần không dính 3D, dùng chung với server: thông số, quy hoạch thành phố, giao thông
+  game.js               game một người chơi: model, vật lý, AI, giao diện
+  mp.js                 chơi nhiều người, phía điện thoại
+server/                 server phòng chơi nhiều người (Node + ws)
 assets/brand.json       logo và hình nhận diện (ảnh base64), chèn vào lúc build
 assets/og.jpg           ảnh xem trước khi chia sẻ link (Open Graph)
 tools/
