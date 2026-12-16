@@ -11,9 +11,11 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL, FILE = (ROOT / 'build/test.html').as_uri(), ROOT / 'tests/golden.json'
 BOT = (ROOT / 'tests/bot.js').read_text(encoding='utf8')
+# (the sound effects draw random numbers for their noise, as many as the sample rate says: without a fixed one, plugging in other headphones changes the run)
 INIT = """(() => { let a = 1; window.__seed = n => { a = n >>> 0; };
   Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  window.__now = 0; performance.now = () => window.__now; window.requestAnimationFrame = () => 0; })()"""
+  window.__now = 0; performance.now = () => window.__now; window.requestAnimationFrame = () => 0;
+  const A = window.AudioContext; window.AudioContext = class extends A { constructor() { super({sampleRate: 44100}); } }; })()"""
 RUN = """(seed => { __seed(seed); buildCity(); resetBalls(); updateCamera(0, true); cull();
   let h = 0; const mix = v => { h = Math.imul(h, 31) + Math.round(v * 1e4) | 0; };
   city.objs.forEach(o => { mix(KIND_LIST.indexOf(o.k)); mix(o.x); mix(o.z); mix(o.ry); mix(o.sc); });

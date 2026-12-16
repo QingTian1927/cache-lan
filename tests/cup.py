@@ -8,7 +8,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent; URL, BOT = (ROOT / 'build
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None; fails = []
 def check(name, ok, info=''): print(('PASS ' if ok else 'FAIL ') + name, info, flush=True); ok or fails.append(name)
 srv = subprocess.Popen(['node', 'server/index.js'], cwd=ROOT, env={**os.environ, 'PORT': '8787', 'ALLOW_ORIGINS': 'dev', 'MP_DUR': '20'}); time.sleep(1)
-IDLE = """const WS = require('./server/node_modules/ws'); for (let i = 0; i < 4; i++) { const w = new WS('ws://localhost:8787', {origin: 'http://localhost'}); w.on('open', () => w.send(JSON.stringify({t: 'join', cups: 1, code: process.argv[1], name: 'Khách ' + i}))); w.on('message', (d, b) => { if (b && d[0] !== 2) w.send('{"t":"ready"}'); }); }"""
+# (they keep saying where they stand: a phone gone quiet is steered by a bot, which can win, and then the two browsers would not always go on)
+IDLE = """const WS = require('./server/node_modules/ws'); for (let i = 0; i < 4; i++) { const w = new WS('ws://localhost:8787', {origin: 'http://localhost'}); w.on('open', () => w.send(JSON.stringify({t: 'join', cups: 1, code: process.argv[1], name: 'Khách ' + i}))); let me = null; w.on('message', (d, b) => { if (b) { if (d[0] !== 2) w.send('{"t":"ready"}'); return; } const m = JSON.parse(d); if (m.t === 'start') me = {...m.balls[m.you], you: m.you}; if (m.t === 'spawn' && me && m.s === me.you) me = {...m, you: me.you}; if (m.t === 'end') me = null; }); setInterval(() => { if (!me) return; const q = Buffer.alloc(14); q[0] = 1; q[1] = me.life; q.writeInt16LE(Math.round(me.x * 500), 3); q.writeInt16LE(Math.round(me.z * 500), 5); w.send(q); }, 200); }"""
 idle = None
 try:
     with sync_playwright() as p:
