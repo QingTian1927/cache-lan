@@ -35,7 +35,7 @@ function mpWakeInit() {
 
 /* ---- the connection ---- */
 const MP_WHY = {full: 'Server đang kín phòng. Đợi vài phút rồi thử lại nhé.', roomfull: 'Phòng này đã đủ 4 người.', noroom: 'Không tìm thấy phòng. Kiểm tra lại mã nhé.', playing: 'Phòng đang chơi dở. Đợi hết ván rồi vào lại nhé.',
-  version: 'Game vừa có bản mới. Tải lại trang rồi chơi tiếp nhé.', restart: 'Server vừa khởi động lại nên ván này phải dừng.', crash: 'Phòng gặp lỗi nên phải dừng. Tạo phòng mới giúp nhé.', lost: 'Mất kết nối với server. Kiểm tra mạng rồi thử lại nhé.', wake: 'Chưa gọi được server. Kiểm tra mạng rồi thử lại nhé.'};
+  version: 'Game vừa có bản mới. Tải lại trang rồi chơi tiếp nhé.', restart: 'Server vừa khởi động lại nên ván này phải dừng.', crash: 'Phòng gặp lỗi nên phải dừng. Tạo phòng mới giúp nhé.', cupbusy: 'Giải này đã bắt đầu rồi. Vào phòng khác chơi trong lúc chờ nhé.', cupfull: 'Giải đã đủ người.', cupidle: 'Giải đã đóng vì để lâu quá.', lost: 'Mất kết nối với server. Kiểm tra mạng rồi thử lại nhé.', wake: 'Chưa gọi được server. Kiểm tra mạng rồi thử lại nhé.'};
 // the free server goes to sleep when nobody plays and takes about a minute to wake up, so keep knocking for a while
 function mpConnect(hello, wait = 90) {
   mpHang(); MP.stage = 'connect'; const until = mpClock() + wait, t0 = mpClock(), my = MP.try = {};
@@ -52,13 +52,13 @@ function mpConnect(hello, wait = 90) {
 }
 function mpHang() { MP.try = null; const ws = MP.ws; MP.ws = null; if (ws) { ws.onclose = ws.onmessage = null; ws.close(); } }
 function mpLost() {   // the line dropped. The server keeps the seat for 20 s and a bot rolls the ball meanwhile
-  if (!MP.token || MP.stage === 'lobby') return mpFail('lost');
-  mpNote('Mất kết nối, đang nối lại…'); mpConnect({t: 'resume', code: MP.code, token: MP.token, need: !MP.on || MP.cityNext}, 18);
+  if (!MP.token || MP.stage === 'lobby') return mpFail('lost'); const c = MP.cup, inGame = MP.stage === 'game';
+  mpNote('Mất kết nối, đang nối lại…'); mpConnect({t: 'resume', code: MP.code, token: MP.token, need: !MP.on || MP.cityNext || !!c && !inGame, round: c ? c.round : 0}, c && !inGame ? 60 : 18);
 }
 function mpFail(why) { mpQuit(); mpMenu(MP_WHY[why] || MP_WHY.lost); }
 // leave for good: hang up, throw the match away, give the single-player game its city back
 function mpQuit() {
-  mpTell({t: 'leave'}); mpHang(); MP.stage = ''; MP.token = ''; mpNote(''); if (missDeal.close) missDeal.close(); $('#count').hidden = true; const bd = $('#mpBoard'); if (bd) bd.hidden = true;
+  mpTell({t: 'leave'}); mpHang(); MP.stage = ''; MP.token = ''; MP.cup = MP.rows = null; mpNote(''); if (missDeal.close) missDeal.close(); $('#count').hidden = true; const bd = $('#mpBoard'); if (bd) bd.hidden = true;
   if (MP.on) { rivals = MP.balls.filter(b => b && b !== B); MP.balls = []; MP.on = false; DUR = 60; MS.list = []; document.body.classList.remove('danger', 'mp'); G.dangerOn = false; buildCity(); resetBalls(); }
 }
 function mpNote(text) { let el = $('#mpNote'); if (!el) { if (!text) return; el = document.createElement('div'); el.id = 'mpNote'; el.className = 'mpNote'; document.body.appendChild(el); } el.textContent = text; el.hidden = !text; }
@@ -68,13 +68,15 @@ function mpHear(m) {
   if (m.seats) { MP.seats = m.seats; MP.host = m.host; MP.code = m.code; MP.pub = m.pub; MP.auto = m.auto; MP.autoAt = mpClock(); }
   const rv = k => MP.balls[k], t = m.t;
   if (t === 'no') return mpFail(m.why);
+  if (t === 'cup') { const old = MP.cup; MP.cup = m; MP.code = m.code; MP.cupAt = mpClock(); if (m.state === 'play' && (!old || old.round !== m.round)) MP.rows = null; if (m.back || MP.stage === 'cup' || MP.stage === 'results') mpCup(m.back); return; }
+  if (t === 'joined' && m.cup) { MP.token = m.token; store.set('mpName', m.name); if (location.hash) history.replaceState(null, '', location.pathname + location.search); return; }
   if (t === 'joined') { MP.you = m.you; MP.token = m.token; store.set('mpName', m.name); if (location.hash) history.replaceState(null, '', location.pathname + location.search); mpLobby(); return; }
   if (t === 'room') { MP.seats.forEach((s, k) => { if (s && MP.balls[k]) MP.balls[k].name = s.name; }); if (MP.stage === 'lobby') mpLobby(); return; }
   if (t === 'resumed') { MP.you = m.you; mpNote(''); if (m.state === 'lobby') { if (MP.on) G.mode = 'end'; mpLobby(); } return; }
   if (t === 'start') { MP.you = m.you; MP.dur = m.dur; MP.dealT = Math.max(4, Math.round(m.left) - 3); MP.first = m.balls; if (m.again) mpRejoin(m); else MP.cityNext = true; return; }
   if (!MP.on) return;
   if (t === 'count') { if (missDeal.close) missDeal.close(); mpCount(); }
-  else if (t === 'go') { $('#count').hidden = true; if (missDeal.close) missDeal.close(); G.mode = 'play'; if (DESK || !store.get('seen', false)) $('#hint').hidden = false; callout('Lăn!', 'gold', true); tone(880, .12, 'triangle', .12, 1.05); }
+  else if (t === 'go') { $('#count').hidden = true; if (missDeal.close) missDeal.close(); G.mode = 'play'; if (DESK || !store.get('seen', false)) $('#hint').hidden = false; callout('Lăn!', 'gold', true); tone(880, .12, 'triangle', .12, 1.05); if (MP.cup) toast(MP.cup.final ? 'CHUNG KẾT' : `VÒNG ${MP.cup.round}`, MP.cup.final ? 'Ai lớn nhất là quán quân!' : 'Hai người đứng đầu đi tiếp', 'lvl'); }
   else if (t === 'fix') { B.x = m.x; B.z = m.z; B.vx = B.vz = 0; seek.on = false; }
   else if (t === 'bump' || t === 'bite') mpHit(m);
   else if (t === 'gulp') mpGulp(m);
@@ -221,41 +223,70 @@ function mpMenu(err = '', code = '') {
   panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Ai nuốt to nhất?</h2><p>Tối đa <b>4 người</b> chung một thành phố, <b>2 phút</b>. Bị nuốt thì nhỏ lại và hồi sinh sau 3 giây.</p>
     ${err ? `<div class="mpErr" role="alert">${mpEsc(err)}</div>` : ''}
     <label class="mpField"><span>Tên của bạn</span><input id="mpName" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Biệt danh, tối đa 16 ký tự"></label>
-    <div class="mpJoin"><label class="mpField"><span>Mã phòng</span><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label><button class="go" id="mpIn" type="button">Vào phòng</button></div>
+    <div class="mpJoin"><label class="mpField"><span>Mã phòng hoặc giải</span><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label><button class="go" id="mpIn" type="button">Vào phòng</button></div>
     <div class="row2"><button class="go alt" id="mpNew" type="button">Tạo phòng</button><button class="go alt" id="mpQuick" type="button">Ghép ngẫu nhiên</button></div>
+    <button class="go alt" id="mpCupNew" type="button">Mở giải đấu</button>
     <button class="linkbtn" id="mpBack" type="button">Quay lại</button>`);
   const nm = $('#mpName'), cd = $('#mpCode'); nm.value = store.get('mpName', ''); cd.value = code;
   [nm, cd].forEach(i => ['keydown', 'keyup'].forEach(ev => i.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter' && !e.isComposing && i === cd) $('#mpIn').click(); })));   // (typing must not steer the game)
   const go = hello => { ac(); const name = nm.value.trim(); if (name) store.set('mpName', name); mpWaiting(); mpConnect({...hello, name}); };
-  $('#mpIn').onclick = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) { cd.focus(); cd.classList.add('bad'); setTimeout(() => cd.classList.remove('bad'), 600); return; } go({t: 'join', code: c}); };
-  $('#mpNew').onclick = () => go({t: 'create'}); $('#mpQuick').onclick = () => go({t: 'quick'}); $('#mpBack').onclick = () => { mpQuit(); title(); };
+  $('#mpIn').onclick = () => { const c = cd.value.trim().toUpperCase(); if (c.length !== 4) { cd.focus(); cd.classList.add('bad'); setTimeout(() => cd.classList.remove('bad'), 600); return; } go({t: 'join', code: c, cups: 1}); };
+  $('#mpCupNew').onclick = () => go({t: 'cup'}); $('#mpNew').onclick = () => go({t: 'create'}); $('#mpQuick').onclick = () => go({t: 'quick'}); $('#mpBack').onclick = () => { mpQuit(); title(); };
 }
 function mpWaiting() { panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Đang kết nối</h2><p id="mpWait" role="status">Đang tìm server…</p><button class="go alt" id="mpStop" type="button">Thôi</button>`); $('#mpStop').onclick = () => { mpQuit(); mpMenu(); }; }
 const mpLink = () => (location.hostname === SHARE_HOST || !/^http/.test(location.protocol) ? SHARE_URL : location.origin + location.pathname) + '#p=' + MP.code;
 function mpQR() { if (typeof qrcode !== 'function') return ''; const q = qrcode(0, 'M'); q.addData(mpLink()); q.make(); const n = q.getModuleCount(); let p = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) p += `M${c} ${r}h1v1h-1z`; return `<svg class="mpQR" viewBox="-2 -2 ${n + 4} ${n + 4}" role="img" aria-label="Mã QR vào phòng ${MP.code}"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" rx="2" fill="#fff"/><path d="${p}" fill="#1d1a22"/></svg>`; }
+const mpCodeRow = label => `<div class="mpCodeRow">${mpQR()}<div><small>${label}</small><strong>${MP.code}</strong><button class="go out" id="mpShare" type="button">${MINI.share}<span class="lbl">Gửi link</span></button></div></div>`;
+function mpShare(text) { const bt = $('#mpShare'); if (bt) bt.onclick = async () => { const url = mpLink(), lb = $('#mpShare .lbl'); try { if (navigator.share && !DESK) { await navigator.share({title: 'Cache Lăn', text, url}); return; } await navigator.clipboard.writeText(url); lb.textContent = 'Đã chép link'; } catch (e) { if (e.name !== 'AbortError') lb.textContent = 'Đọc mã cho bạn bè nhé'; } }; }
 function mpLobby() {
   MP.stage = 'lobby'; const host = MP.host === MP.you, n = MP.seats.filter(s => s && !s.bot).length; $('#hud').classList.add('off'); $('#tags').hidden = true; { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
   panel(`<div class="kicker">${MP.pub ? 'GHÉP NGẪU NHIÊN' : 'PHÒNG CHƠI'}</div>
-    ${MP.pub ? '<h2>Đang tìm người chơi</h2>' : `<div class="mpCodeRow">${mpQR()}<div><small>Mã phòng</small><strong>${MP.code}</strong><button class="go out" id="mpShare" type="button">${MINI.share}<span class="lbl">Gửi link</span></button></div></div>`}
+    ${MP.pub ? '<h2>Đang tìm người chơi</h2>' : `${mpCodeRow('Mã phòng')}`}
     <div class="mpSeats">${[0, 1, 2, 3].map(k => { const s = MP.seats[k]; return s && !s.bot ? mpRow(MP_COL[k][0], mpEsc(s.name), k === MP.you ? 'bạn' : k === MP.host && !MP.pub ? 'chủ phòng' : '') : mpRow('#dcd6e8', 'Còn trống', 'máy chơi thay'); }).join('')}</div>
     ${MP.pub ? '<p class="mpAuto" id="mpAuto" role="status"></p>' : host ? `<button class="go" id="mpGo" type="button">${n > 1 ? `Bắt đầu với ${n} người` : 'Chơi với máy'}</button>` : `<p class="mpAuto" role="status">Chờ ${mpEsc((MP.seats[MP.host] || {}).name || 'chủ phòng')} bắt đầu…</p>`}
     <button class="linkbtn" id="mpOut" type="button">Rời phòng</button>`);
   $('#mpOut').onclick = () => { mpQuit(); mpMenu(); }; if ($('#mpGo')) $('#mpGo').onclick = () => { ac(); $('#mpGo').disabled = true; mpTell({t: 'start'}); };
-  if ($('#mpShare')) $('#mpShare').onclick = async () => { const url = mpLink(), lb = $('#mpShare .lbl'); try { if (navigator.share && !DESK) { await navigator.share({title: 'Cache Lăn', text: `Vào phòng ${MP.code} chơi Cache Lăn với mình!`, url}); return; } await navigator.clipboard.writeText(url); lb.textContent = 'Đã chép link'; } catch (e) { if (e.name !== 'AbortError') lb.textContent = 'Đọc mã cho bạn bè nhé'; } };
+  mpShare(`Vào phòng ${MP.code} chơi Cache Lăn với mình!`);
   clearInterval(MP.autoIv); const tick = () => { const el = $('#mpAuto'); if (!el) { clearInterval(MP.autoIv); return; } const s = Math.max(0, Math.ceil(MP.auto - (mpClock() - MP.autoAt))); el.textContent = s ? `Bắt đầu sau ${s} giây. Ghế trống do máy chơi.` : 'Đang vào ván…'; }; if (MP.pub) { tick(); MP.autoIv = setInterval(tick, 500); }
 }
 function mpMenuInGame() {   // the match goes on behind it
   if (document.hidden || G.mode !== 'play') return; if (!veil.hidden) { closePanel(); return; }
   panel(`<div class="kicker">VÁN VẪN ĐANG CHẠY</div><h2>Tuỳ chọn</h2><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label>
     ${DESK ? '' : `<div class="ctl"><span>Điều khiển</span><div class="seg"><button id="ctlP" class="${CTL === 'tap' ? 'on' : ''}">Chạm để đi</button><button id="ctlS" class="${CTL === 'stick' ? 'on' : ''}">Cần gạt</button></div></div>`}
-    <button class="go" id="resume" type="button">Chơi tiếp</button><button class="linkbtn" id="mpOut" type="button">Rời ván</button>`);
+    <button class="go" id="resume" type="button">Chơi tiếp</button><button class="linkbtn" id="mpOut" type="button">${MP.cup ? 'Bỏ cuộc, rời giải' : 'Rời ván'}</button>`);
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); }; $('#resume').onclick = closePanel; $('#mpOut').onclick = () => { mpQuit(); title(); };
   if (!DESK) { const setC = c => { CTL = c; store.set('ctl', c); $('#ctlP').classList.toggle('on', c === 'tap'); $('#ctlS').classList.toggle('on', c === 'stick'); seek.on = false; setHint(); }; $('#ctlP').onclick = () => setC('tap'); $('#ctlS').onclick = () => setC('stick'); }
 }
+const mpRank = rows => `<div class="mpRank">${rows.map((r, i) => `<div class="${r.slot === MP.you ? 'me' : ''}" style="--i:${i}"><em>${i + 1}</em><i style="background:${MP_COL[r.slot][0]}"></i><span>${mpEsc(r.name)}<small>${[`${r.eaten} món`, r.swallows && `nuốt ${r.swallows} Cache`, r.deaths && `bị nuốt ${r.deaths} lần`, r.bonus && `nhiệm vụ ${r.bonus > 0 ? '+' : '−'}${fmtBig(Math.abs(r.bonus))} m`].filter(Boolean).join(' · ')}</small></span><b>${fmtBig(r.m)} m</b></div>`).join('')}</div>`;
+
+/* ---- the knockout cup (server/cup.js): the waiting room, between two rounds, knocked out, and the champion ---- */
+const mpRounds = n => { let r = 1; while (n > 4) { n = 2 * Math.ceil(n / 4); r++; } return r; };
+function mpCup(fresh) {
+  const c = MP.cup, o = c.out, done = c.state === 'done', lobby = c.state === 'lobby'; MP.stage = lobby ? 'cup' : 'results'; mpNote('');
+  const view = lobby ? 'lobby' : done ? 'done' : o ? 'out' : c.lost ? 'lost' : c.state === 'break' ? 'on' : MP.rows ? 'wait' : 'next', live = () => { const el = $('#mpLive'); if (!el) { clearInterval(MP.autoIv); return; } const k = MP.cup, s = Math.max(0, Math.ceil(k.left - (mpClock() - MP.cupAt)));
+    el.textContent = k.state === 'break' ? (s ? `Còn ${k.live} người. ${k.live <= 4 ? 'Chung kết' : `Vòng ${k.round + 1}`} bắt đầu sau ${s} giây.` : 'Đang chia phòng…') : view === 'wait' ? 'Chờ các phòng khác xong…' : view === 'next' ? 'Đang chia phòng…' : k.final ? `Đang đấu chung kết, ${k.live} người.` : `Giải đang ở vòng ${k.round}, còn ${k.live} người.`; };
+  if (!fresh && !lobby && MP.cupView === view + c.round && !veil.hidden) { live(); return; }   // only the line at the bottom is new
+  const first = MP.cupView !== view + c.round; MP.cupView = view + c.round; if (MP.on) G.mode = 'end'; if (missDeal.close) missDeal.close(); $('#count').hidden = true; $('#hud').classList.add('off'); $('#tags').hidden = true; { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
+  const was = $('.mpNames') ? $('.mpNames').scrollTop : 0, r = mpRounds(c.n), champ = o && o.rank === 1, winner = done && c.top[0];
+  panel(lobby ? `<div class="kicker">GIẢI ĐẤU</div>${mpCodeRow('Mã giải')}
+    <p class="mpAuto" role="status">${c.n} người đã vào</p><div class="mpNames">${c.names.map(n => `<span>${mpEsc(n)}</span>`).join('')}</div>
+    <p>Mỗi phòng 4 người, <b>2 người đứng đầu đi tiếp</b>, tới khi còn một quán quân.${c.n > 1 ? ` Với ${c.n} người là ${r > 1 ? r + ' vòng' : 'một trận chung kết'}, khoảng ${Math.round(r * 2.6)} phút.` : ''}</p>
+    ${c.host ? `<button class="go" id="mpGo" type="button" ${c.n < 2 ? 'disabled' : ''}>${c.n < 2 ? 'Cần ít nhất 2 người' : `Bắt đầu với ${c.n} người`}</button>` : '<p class="mpAuto">Chờ người mở giải bắt đầu…</p>'}<button class="linkbtn" id="mpOut" type="button">Rời giải</button>`
+  : done ? `<div class="kicker">GIẢI ĐẤU · KẾT THÚC</div><h2>${champ ? 'Bạn là quán quân!' : winner ? `Quán quân: ${mpEsc(winner.name)}` : 'Giải kết thúc'}</h2>${o && o.rank > 4 ? `<p>Bạn hạng <b>${o.rank}</b> trong ${c.n} người.</p>` : ''}
+    <div class="mpRank mpTop">${c.top.map((w, i) => `<div class="${o && o.rank === w.rank ? 'me' : ''}" style="--i:${i}"><em>${w.rank}</em><span>${mpEsc(w.name)}</span><b>${fmtBig(w.m)} m</b></div>`).join('')}</div>
+    ${c.host ? '<button class="go" id="mpAgain" type="button">Mở giải nữa</button>' : ''}<button class="go alt" id="mpHome" type="button">Màn chính</button>`
+  : `<div class="kicker">GIẢI ĐẤU · ${c.final ? 'CHUNG KẾT' : 'VÒNG ' + c.round}</div><h2>${view === 'on' ? 'Bạn đi tiếp!' : view === 'out' ? `Bạn dừng ở vòng ${o.round}` : view === 'lost' ? 'Bạn vắng quá 20 giây' : view === 'next' ? 'Sắp bắt đầu!' : 'Hết giờ!'}</h2>${view === 'out' ? `<p>Hạng <b>${o.rank}</b> trong ${c.n} người. Ở lại đây để xem ai là quán quân nhé.</p>` : view === 'lost' ? '<p>Máy đã chơi thay nên bạn không đi tiếp được. Ở lại để xem kết quả nhé.</p>' : ''}
+    ${MP.rows && view !== 'lost' ? mpRank(MP.rows) + missResults(false) : ''}<p class="mpAuto" id="mpLive" role="status"></p>${view === 'out' || view === 'lost' ? '<button class="go alt" id="mpElse" type="button">Chơi phòng khác</button>' : ''}<button class="linkbtn" id="mpOut" type="button">Rời giải</button>`);
+  if ($('.mpNames')) $('.mpNames').scrollTop = was; mpShare(`Vào giải Cache Lăn với mình! Mã ${c.code}`); if (MP.rows) setTimeout(openBoxes, 500);
+  const on = (id, f) => { if ($(id)) $(id).onclick = f; }; on('#mpGo', () => { ac(); $('#mpGo').disabled = true; mpTell({t: 'start'}); }); on('#mpAgain', () => mpTell({t: 'again'})); on('#mpElse', () => { mpQuit(); mpMenu(); }); on('#mpHome', () => { mpQuit(); title(); }); on('#mpOut', () => { mpQuit(); if (lobby) mpMenu(); else title(); });
+  clearInterval(MP.autoIv); if ($('#mpLive')) { live(); MP.autoIv = setInterval(live, 500); }
+  if (first && (view === 'on' || done && champ)) { sfx.level(); const b = panelEl.getBoundingClientRect(); for (let k = 0; k < (champ ? 26 : 12); k++) sparkle(b.left + b.width / 2, b.top + 60, true, 120, 60); }
+}
 function mpResults(rows) {
   G.mode = 'end'; MP.stage = 'results'; $('#tags').hidden = true; $('#hud').classList.add('off'); mpNote(''); $('#count').hidden = true; { const mb = $('#missBar'); if (mb) mb.hidden = true; } const me = rows.findIndex(r => r.slot === MP.you), mine = rows[me]; if (!mine) return;
+  if (MP.cup) { MP.rows = rows; mpCup(true); return; }
   panel(`<div class="kicker">HẾT GIỜ · CHƠI CÙNG BẠN BÈ</div><h2>${me === 0 ? 'Bạn nuốt to nhất!' : me === 1 ? 'Suýt nữa thì nhất!' : `Bạn về thứ ${me + 1}`}</h2>
-    <div class="mpRank">${rows.map((r, i) => `<div class="${i === me ? 'me' : ''}" style="--i:${i}"><em>${i + 1}</em><i style="background:${MP_COL[r.slot][0]}"></i><span>${mpEsc(r.name)}<small>${[`${r.eaten} món`, r.swallows && `nuốt ${r.swallows} Cache`, r.deaths && `bị nuốt ${r.deaths} lần`, r.bonus && `nhiệm vụ ${r.bonus > 0 ? '+' : '−'}${fmtBig(Math.abs(r.bonus))} m`].filter(Boolean).join(' · ')}</small></span><b>${fmtBig(r.m)} m</b></div>`).join('')}</div>
+    ${mpRank(rows)}
     ${missResults(false)}<button class="go" id="mpMore" type="button">Ván nữa</button><button class="go alt" id="mpHome" type="button">Màn chính</button>`);
   $('#mpMore').onclick = () => mpLobby(); $('#mpHome').onclick = () => { mpQuit(); title(); }; setTimeout(openBoxes, 500);
   if (me === 0) { const r = panelEl.getBoundingClientRect(); for (let k = 0; k < 16; k++) sparkle(r.left + r.width / 2, r.top + 60, true, 120, 60); sfx.level(); }

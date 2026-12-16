@@ -62,6 +62,13 @@ Nút "Chơi cùng bạn bè" ở màn chính. Tối đa 4 người chung một t
 - **Nhiệm vụ** có như chơi một mình. Không có quà, câu hỏi thưởng và tạm dừng.
 - **Rớt mạng** thì tự nối lại trong 20 giây, máy lái bóng thay trong lúc đó.
 
+**Giải đấu** (nút "Mở giải đấu"): mọi người vào bằng một mã hoặc QR chung, người mở giải bấm bắt đầu.
+
+- Mỗi vòng chia phòng 4 người ngẫu nhiên, hai người thật đứng đầu mỗi phòng đi tiếp. Còn 4 người trở xuống là chung kết. 50 người mất 5 vòng, khoảng 13 phút.
+- Máy lấp ghế trống nhưng không được xếp hạng. Các phòng bắt đầu và kết thúc cùng lúc, nghỉ 12 giây giữa hai vòng.
+- Vắng quá 20 giây trong giải là bỏ cuộc. Ở phòng chờ thì được giữ chỗ 2 phút. Giải đã bắt đầu thì không vào thêm được.
+- Tối đa `MAX_ROOMS` × 4 người (trên Render là 56). Giải chỉ nằm trong bộ nhớ: server khởi động lại giữa chừng là mất giải, nên đừng push thay đổi trong `server/` hay `src/sim.js` lúc đang đấu.
+
 **Ai quyết định gì:** máy người chơi tự lăn bóng của mình nên không bị trễ, rồi báo vị trí và món vừa ăn. Server (`server/room.js`) kiểm tra (món còn không, đủ nhỏ không, đủ gần không, bóng có chạy quá nhanh không) và giữ kích thước, cắn, nuốt, máy chơi thay, xe cộ, đồ mọc lại. Người đi bộ thì mỗi máy tự cho đi trong ô của họ.
 
 **Chạy thử trong mạng nội bộ:**
@@ -207,7 +214,9 @@ python3 tests/smoke.py
 python3 tests/golden.py            # ván một người chơi cùng seed phải cho kết quả y hệt; chủ ý đổi lối chơi thì thêm --update
 node tests/room.js                 # luật của phòng chơi nhiều người
 python3 tests/mp.py                # server thật, mạng trễ giả lập, hai điện thoại chung phòng
-node tests/load.js 52              # đo tải (xem đầu file)
+node tests/cup.js                  # luật giải đấu, từ 2 tới 56 người
+python3 tests/cup.py               # giải đấu trên hai điện thoại và bốn máy giả
+node tests/load.js 52              # đo tải (xem đầu file); "node tests/load.js cup 50" đấu trọn một giải
 python3 tools/dump_kinds.py        # sau khi thêm hoặc đổi cỡ model: cập nhật server/kinds.json
 ```
 
