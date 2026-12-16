@@ -1,9 +1,10 @@
 /* Load test: n pretend phones (default 52) in rooms of 4, each rolling about and swallowing things for a while.
+   (for the real server also set ORIGIN=https://cache-lan.onrender.com)
    MAX_ROOMS=20 ALLOW_ORIGINS=dev node server/index.js &   then   node tests/load.js [phones] [seconds] [ws://host:port] */
 const WS = require('../server/node_modules/ws'), sim = require('../src/sim.js'), {readCity} = require('../server/city.js');
 const N = +process.argv[2] || 52, SEC = +process.argv[3] || 40, URL = process.argv[4] || 'ws://localhost:8787'; let got = 0, msgs = 0, late = [], playing = 0, errs = {};
 function phone(hello, onCode) {
-  const ws = new WS(URL, {origin: 'http://localhost'}), s = {}; ws.binaryType = 'nodebuffer'; ws.on('error', e => { errs[e.message] = (errs[e.message] || 0) + 1; }); ws.on('open', () => ws.send(JSON.stringify(hello)));
+  const ws = new WS(URL, {origin: process.env.ORIGIN || 'http://localhost'}), s = {}; ws.binaryType = 'nodebuffer'; ws.on('error', e => { errs[e.message] = (errs[e.message] || 0) + 1; }); ws.on('open', () => ws.send(JSON.stringify(hello)));
   ws.on('message', (d, bin) => { got += d.length; msgs++;
     if (!bin) { const m = JSON.parse(d); if (m.t === 'no') errs[m.why] = (errs[m.why] || 0) + 1; if (m.t === 'joined') onCode && onCode(m.code, ws); if (m.t === 'start') { s.b = m.balls[m.you]; s.next = true; } if (m.t === 'spawn' && m.s === m.you) s.b = m; if (m.t === 'go') { playing++; s.iv = setInterval(() => roll(ws, s), 66); } if (m.t === 'end') clearInterval(s.iv); return; }
     if (s.next) { s.next = false; s.c = readCity(d); ws.send('{"t":"ready"}'); return; } if (d[0] === 2) { const n = performance.now(); if (s.at) late.push(n - s.at); s.at = n; } });
