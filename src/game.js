@@ -7,7 +7,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('cachelan-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('cachelan-' + k, JSON.stringify(v)); } catch (e) {} }
 };
-if (location.hash === '#reset') ['best', 'elig', 'claim', 'seen'].forEach(k => { try { localStorage.removeItem('cachelan-' + k); } catch (e) {} });
+if (location.hash === '#reset') ['best', 'seen', 'titled'].forEach(k => { try { localStorage.removeItem('cachelan-' + k); } catch (e) {} });
 if (!window.THREE) { document.body.insertAdjacentHTML('beforeend', '<div class="err">Không tải được thư viện 3D. Kiểm tra mạng rồi tải lại trang nhé.</div>'); throw new Error('three missing'); }
 
 const LITE = (() => { if (location.hash === '#lite') return true; if (location.hash === '#full') return false; const v = store.get('gfx', null); if (v) return v === 'lite'; return (navigator.deviceMemory || 8) <= 4; })();
@@ -22,7 +22,6 @@ const TIERS = [                 // [radius, name, what it unlocks]
   [1.44, 'Cỡ ngôi nhà', 'nhà, xe buýt'], [2.25, 'Cỡ cao ốc', 'cao ốc'], [3, 'Cỡ tháp Primary', 'tháp Primary'],
   [4, 'Cỡ toà MoMo', 'toà nhà MoMo'], [5.5, 'Nuốt cả thành phố!', '']];
 const RANK = {S: 35, A: 25, B: 9};       // metres
-const GIFT_RANKS = ['S', 'A'];
 
 /* ---------------- renderer, scene, camera ---------------- */
 const canvas = $('#gl');
@@ -1715,9 +1714,8 @@ function title() {
   { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
   { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
   G.mode = 'title'; $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
-  const best = store.get('best', 0), elig = store.get('elig', null), claim = store.get('claim', null);
-  const tag = claim ? `<span class="dtag">Bạn đã nhận quà</span>` : elig ? `<span class="dtag">Bạn đã đủ điều kiện nhận quà</span>` : `<span class="dtag">Lớn tới ${RANK.A} m (hạng A) để nhận quà</span>`;
-  panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>${tag}
+  const best = store.get('best', 0);
+  panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
     <p>Bạn là một cục <b>Cache</b> bé xíu. <b>Nuốt mọi thứ nhỏ hơn mình</b> để lớn dần: trà sữa, ô tô, cả toà nhà MoMo. Có <b>${DUR} giây</b>!</p>
     <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
     <div class="opts"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
@@ -2716,28 +2714,8 @@ function quiz() {
   });
 }
 const rankOf = m => m >= RANK.S ? 'S' : m >= RANK.A ? 'A' : m >= RANK.B ? 'B' : 'C';
-// the bars moved (A 20 -> 25, S 33 -> 35): an unclaimed result from before that no longer makes A does not count any more
-{ const e = store.get('elig', null); if (e && !store.get('claim', null)) { if (e.m < RANK.A) store.set('elig', null); else if (e.rank !== rankOf(e.m)) store.set('elig', {...e, rank: rankOf(e.m)}); } }
-const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-function giftBlock(elig, now) {
-  const claim = store.get('claim', null);
-  if (claim) return `<div class="prize claimed">Đã nhận quà lúc <b>${hhmm(claim.at)}</b> · hạng ${claim.rank}, ${fmtBig(claim.m)} m</div>`;
-  if (!elig) return `<div class="prize no">Cần lớn tới <b>${RANK.A} m</b> (hạng A) để nhận quà. Chơi lại bao nhiêu lần cũng được!</div>`;
-  return `<div class="prize live" id="giftLive"><div class="lv"><b>ĐỦ ĐIỀU KIỆN NHẬN QUÀ</b><span id="liveClock"></span></div>
-    <div>${now ? 'Chúc mừng! ' : `Bạn đã đạt hạng ${elig.rank} (${fmtBig(elig.m)} m) ở lượt trước. `}Đưa điện thoại này cho anh chị ở trạm Core Service.</div>
-    <button class="hold" id="holdBtn"><i></i><span>Trạm: giữ 2 giây để xác nhận đã phát quà</span></button></div>`;
-}
-function wireGift() {
-  const clock = $('#liveClock'); if (clock) { const tick = () => { if (!document.body.contains(clock)) return; const d = new Date(); clock.textContent = hhmm(d) + ':' + String(d.getSeconds()).padStart(2, '0'); setTimeout(tick, 250); }; tick(); }
-  const hb = $('#holdBtn'); if (!hb) return; const fill = hb.querySelector('i'); let t0 = 0, raf = 0;
-  const stop = () => { t0 = 0; cancelAnimationFrame(raf); fill.style.width = '0%'; };
-  const step = () => { if (!t0) return; const k = (performance.now() - t0) / 2000; fill.style.width = Math.min(100, k * 100) + '%'; if (k < 1) { raf = requestAnimationFrame(step); return; }
-    const elig = store.get('elig', null); store.set('claim', {at: Date.now(), rank: elig.rank, m: elig.m}); buzz(40); $('#giftLive').outerHTML = giftBlock(elig, false); };
-  hb.addEventListener('pointerdown', e => { e.preventDefault(); t0 = performance.now(); raf = requestAnimationFrame(step); });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hb.addEventListener(ev, stop)); hb.addEventListener('contextmenu', e => e.preventDefault());
-}
 /* ---------------- a title for this run, drawn on a little slot machine ----------------
-   Just for fun (it never changes the rank or the gift): it reads how you played, the reel spins and stops on it. */
+   Just for fun (it never changes the rank): it reads how you played, the reel spins and stops on it. */
 const TITLE_CAT = {'đồ ăn vặt': 'Thánh ăn vặt', 'thú cưng': 'Kẻ thù của mèo cún', 'hội meme': 'Chúa tể meme', 'ô tô': 'Kẻ thù của kẹt xe', 'xe cộ': 'Ông trùm bãi xe',
   'nhà': 'Đội giải toả', 'cao ốc': 'Kẻ nuốt chọc trời', 'quán xá': 'Khách quen mọi quán', 'cây cối': 'Kẻ phá vườn', 'bạn đi ké': 'Bạn đồng hành quốc dân',
   'động vật': 'Bạn của sở thú', 'đồ lặt vặt': 'Thánh nhặt đồ rơi'};
@@ -2813,8 +2791,6 @@ function results() {
   const reel = !store.get('titled', false) && !best; store.set('titled', true);   // (a best size from before this rule: not new here)
   if (rec) { store.set('best', m); store.set('bestN', B.eaten); }
   const exNew = !dead && !store.get('explore', false); if (exNew) store.set('explore', true);   // playing one game to the end unlocks the explore mode
-  let elig = store.get('elig', null);
-  if (GIFT_RANKS.includes(rank) && (!elig || m > elig.m)) { elig = {m, rank, at: Date.now()}; store.set('elig', elig); }
   const cats = Object.entries(B.cats).sort((a, b) => b[1] - a[1]).slice(0, 6), runT = runTitle(dead), why = titleWhy(runT, dead);
   const CMP = [[.25, 'ly trà sữa'], [.5, 'chú mèo'], [1.9, 'xe máy'], [4.5, 'ô tô'], [11, 'xe buýt'], [20, 'toà nhà 6 tầng']];
   const cmp = CMP.filter(c => m >= c[0]).pop() || CMP[0], times = m / cmp[0], nCmp = times >= 10 ? Math.round(times) : Math.round(times * 10) / 10;
@@ -2826,7 +2802,6 @@ function results() {
     <div class="rank"><div class="L ${rank} slam">${rank}</div><div><div class="rmRow"><strong id="resM">0 m</strong><span class="tBadge" id="tBadge" hidden></span></div><small>${line}${!dead && (G.quizM || G.missM) ? ` · gồm ${[G.quizM && `+${G.quizM} m câu hỏi`, G.missM && `${G.missM > 0 ? '+' : '−'}${fmtBig(Math.abs(G.missM))} m nhiệm vụ`].filter(Boolean).join(', ')}` : ''}${rec && best ? ' · Kỷ lục mới!' : best ? ` · Kỷ lục ${fmtBig(best)} m` : ''}</small></div></div>
     ${nearNext ? `<div class="tease">Chỉ thiếu <b>${fmtBig(need)} m</b> nữa là hạng ${nearNext}!</div>` : ''}
     ${lbBlock()}
-    ${giftBlock(GIFT_RANKS.includes(rank) || elig ? elig : null, GIFT_RANKS.includes(rank))}
     ${missResults(dead)}
     <div class="stats"><div><b>${B.eaten}</b><small>món đã nuốt</small></div><div><b class="txt">${B.biggest ? B.biggest.label : '—'}</b><small>món to nhất</small></div><div><b>x${B.maxCombo || 0}</b><small>combo dài nhất</small></div></div>
     <div class="cmp">To bằng <b>${fmtBig(nCmp)} ${cmp[1]}</b> xếp hàng${G.rivalsEaten ? ` · nuốt <b>${G.rivalsEaten} Cache đối thủ</b>` : ''}</div>
@@ -2836,7 +2811,7 @@ function results() {
     <button class="go out" id="cardBtn">${MINI.share}<span class="lbl">Tạo ảnh chia sẻ</span></button>
     <button class="go" id="again">Lăn lại</button><button class="go alt" id="home">Màn chính</button>${TD_BAND}`);
   $('#again').onclick = startGame; $('#home').onclick = () => { endCineCleanup(); buildCity(); resetBalls(); title(); };
-  wireGift(); lbResults();
+  lbResults();
   G.share = {m, rank, line: dead ? `Bị ${G.dead.name} nuốt mất rồi!` : line, eaten: B.eaten, combo: B.maxCombo || 0, biggest: B.biggest ? B.biggest.label : '', dead, title: runT};
   setTimeout(() => titleShow(runT, openBoxes, why, reel), CALM ? 0 : 900);   // after the rank letter has landed: the title popup, then the cat boxes open
   $('#cardBtn').onclick = shareOpen;

@@ -14,12 +14,12 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 - [Chơi cùng bạn bè](#chơi-cùng-bạn-bè)
 - [Bảng xếp hạng](#bảng-xếp-hạng)
 - [Các Cache đối thủ](#các-cache-đối-thủ)
-- [Hạng và quà](#hạng-và-quà)
+- [Hạng và danh hiệu](#hạng-và-danh-hiệu)
 - [Thế giới trong game](#thế-giới-trong-game)
 - [Danh mục model](#danh-mục-model)
 - [Kỹ thuật](#kỹ-thuật)
 - [Chạy, build và kiểm thử](#chạy-build-và-kiểm-thử)
-- [Giả lập tỉ lệ nhận quà](#giả-lập-tỉ-lệ-nhận-quà)
+- [Giả lập kết quả người chơi](#giả-lập-kết-quả-người-chơi)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Ghi công và giấy phép](#ghi-công-và-giấy-phép)
 
@@ -46,7 +46,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 
 Chơi hết một ván 60 giây (không bị nuốt) là mở khoá vĩnh viễn trên máy đó. Link "Khám phá thành phố" (biểu tượng bản đồ) nằm trên nút Giới thiệu ở màn chính; khi chưa mở khoá thì hiện mờ có ổ khoá.
 
-- Không có quả bóng, đồng hồ hay điểm, không ảnh hưởng quà. Các Cache đối thủ được ẩn; xe, người và thú vẫn đi lại như thường.
+- Không có quả bóng, đồng hồ hay điểm. Các Cache đối thủ được ẩn; xe, người và thú vẫn đi lại như thường.
 - **Điện thoại:** kéo 1 ngón để di chuyển, chụm/mở 2 ngón để phóng to, xoay 2 ngón để xoay, chạm 2 lần để bay tới chỗ đó. **Máy tính:** kéo chuột hoặc `WASD`/mũi tên, lăn chuột để phóng to, chuột phải hoặc `Q`/`E` để xoay, nháy đúp để bay tới, `Esc` để thoát.
 - Camera nghiêng thấp khi ở gần (thấy cả người đi bộ) và nhìn từ trên cao khi ở xa; không bao giờ lùi tới mức lộ rìa thế giới.
 - Thanh "Đi tới" bay nhanh tới Quảng trường MoMo, Tháp Primary, Heo đất, Ví MoMo, Hồ nước, Ruộng bậc thang.
@@ -60,7 +60,7 @@ Nút "Chơi cùng bạn bè" ở màn chính. Tối đa 4 người chung một t
 - **Vào phòng:** tạo phòng rồi gửi mã 4 chữ, mã QR hoặc link; hoặc ghép ngẫu nhiên (tự bắt đầu sau 15 giây).
 - **Khi chạm nhau:** to hơn từ 1,6 lần thì nuốt, từ 1,25 lần thì cắn, còn lại thì dội ra. Lướt né được cắn, không né được nuốt. 10 giây đầu không ai bị nuốt.
 - **Bị nuốt:** mất 40% kích thước, hồi sinh sau 3 giây ở chỗ khác, rồi 3 giây không ai làm gì được.
-- **Nhiệm vụ** có như chơi một mình. Không có quà, câu hỏi thưởng và tạm dừng.
+- **Nhiệm vụ** có như chơi một mình. Không có câu hỏi thưởng và tạm dừng.
 - **Rớt mạng** thì tự nối lại trong 20 giây, máy lái bóng thay trong lúc đó.
 
 **Giải đấu** (nút "Mở giải đấu"): mọi người vào bằng một mã hoặc QR chung, người mở giải bấm bắt đầu.
@@ -124,7 +124,7 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 - **Bị nuốt:** hai hàm khổng lồ khép kín cả màn hình kèm tiếng "ực" dài, rồi mở ra màn kết quả.
 - Âm thanh được tạo trực tiếp bằng Web Audio, không dùng file âm thanh. Nếu máy bật chế độ giảm chuyển động, các hiệu ứng hình được giản lược.
 
-## Hạng và quà
+## Hạng và danh hiệu
 
 | Hạng | Kích thước |
 |---|---|
@@ -134,9 +134,9 @@ Trong thành phố còn 4 cục Cache khác. Nhãn trên đầu mỗi con cho bi
 | **C** | dưới 9 m |
 | **D** | bị nuốt |
 
-- Đạt **hạng A hoặc S** là đủ điều kiện nhận quà. Chơi lại bao nhiêu lần cũng được, lượt tốt nhất được ghi nhớ.
-- Màn kết quả hiện thẻ "Đủ điều kiện nhận quà" kèm đồng hồ chạy theo giây, nên không chụp màn hình gian lận được. Người trực gian **giữ nút 2 giây** để xác nhận đã phát quà. Sau đó máy đó hiện "Đã nhận quà", mỗi máy nhận 1 lần.
-- Mọi thứ lưu trong `localStorage` của trình duyệt (khoá bắt đầu bằng `cachelan-`). Mở `index.html#reset` để xoá kỷ lục và trạng thái quà khi cần thử lại.
+- Chơi lại bao nhiêu lần cũng được, máy ghi nhớ kỷ lục.
+- Mỗi ván có một **danh hiệu** theo cách chơi. Máy quay danh hiệu chỉ hiện ở ván đầu tiên, từ ván thứ hai danh hiệu hiện thẳng trên màn kết quả.
+- Mọi thứ lưu trong `localStorage` của trình duyệt (khoá bắt đầu bằng `cachelan-`). Mở `index.html#reset` để xoá kỷ lục và xem lại máy quay danh hiệu.
 
 ## Thế giới trong game
 
@@ -230,6 +230,7 @@ python3 tests/mp.py                # server thật, mạng trễ giả lập, ha
 node tests/cup.js                  # luật giải đấu, từ 2 tới 56 người
 python3 tests/cup.py               # giải đấu trên hai điện thoại và bốn máy giả
 python3 tests/board.py             # bảng xếp hạng, với Supabase giả lập
+python3 tests/results.py           # màn kết quả: máy quay danh hiệu chỉ hiện ở ván đầu
 node tests/load.js 52              # đo tải (xem đầu file); "node tests/load.js cup 50" đấu trọn một giải
 python3 tools/dump_kinds.py        # sau khi thêm hoặc đổi cỡ model: cập nhật server/kinds.json
 ```
@@ -243,7 +244,7 @@ python3 tools/shot_models.py tools/model_sheets.json docs/media    # danh mục 
 LEXEND=Lexend.ttf python3 tools/shot_og.py assets/og.png          # ảnh xem trước link
 ```
 
-## Giả lập tỉ lệ nhận quà
+## Giả lập kết quả người chơi
 
 `sim/player.js` mô phỏng người chơi điện thoại thật (chạm để đi) ở 3 mức: người mới, trung bình, quen game. Các mức khác nhau ở nhịp chạm, độ lệch tay, lúc lơ đãng, việc né đối thủ và dùng lướt.
 
@@ -266,7 +267,7 @@ Giả định của `sim/report.py`:
 | Trung bình | 21,7 m | 6% | 39% | 3% |
 | Quen game | 29,8 m | 3% | 74% | 19% |
 
-**Số người nhận quà** (trung bình, trong ngoặc là khoảng 90%):
+**Số người đạt hạng A trở lên** (trung bình, trong ngoặc là khoảng 90%):
 
 | Kịch bản (người mới / trung bình / quen game) | 30 người | 35 người | Trong đó hạng S (35 người) |
 |---|---|---|---|
@@ -300,7 +301,7 @@ tests/
   bot.js                bot lái bóng dùng trong kiểm thử và chụp ảnh
 sim/
   player.js             mô phỏng người chơi điện thoại
-  run.py, report.py     chạy giả lập và ước tính tỉ lệ quà
+  run.py, report.py     chạy giả lập và ước tính tỉ lệ đạt hạng A, S
   runs.json             kết quả 210 ván gần nhất
 docs/media/             ảnh trong README
 ```
