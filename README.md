@@ -34,7 +34,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 
 - **Nuốt đồ nhỏ hơn mình.** Món có bán kính không quá 0,8 lần của bạn thì nuốt được. Mỗi món nuốt vào dính lên quả bóng, và bạn lớn theo diện tích của món (`r² += k · s²`).
 - **Đâm vào thứ quá to** thì bị nảy ra. Từ 10 m trở lên, đâm mạnh sẽ làm rơi đồ và nhỏ đi một chút. Đang lướt thì không bị rơi đồ.
-- **Điện thoại cầm dọc** dùng HUD gọn (các luật `.ph` trong `src/head.html`, biến `PH` trong `src/game.js`): máy quay lùi xa hơn khi bóng lớn, đối thủ ngoài màn hình thành chấm ghi số mét kèm mũi tên, mỗi lúc chỉ hiện một thông báo. Máy tính và điện thoại cầm ngang giữ HUD đầy đủ.
+- **Điện thoại cầm dọc** dùng HUD gọn (các luật `.ph` trong `src/head.html`, biến `PH` trong `src/game.js`): máy quay lùi xa hơn khi bóng lớn, đối thủ ngoài màn hình thành dấu ở mép kèm mũi tên (bát giác đầu lâu: CHẠY, tam giác: NÉ, tròn xanh lá: ĂN, tròn xanh dương: CẮN/LƯỚT, không có dấu: ngang cỡ), mỗi lúc chỉ hiện một thông báo. Máy tính và điện thoại cầm ngang giữ HUD đầy đủ. Ở mọi máy, dưới chân đối thủ có vòng màu theo mức nguy hiểm.
 - **Combo:** nuốt liên tục để giữ combo. Đủ 25 món thì vào **Chế độ cuồng** trong 6 giây: lăn nhanh hơn, hút mọi thứ nhỏ xung quanh. Sau đó cứ mỗi 50 món lại vào một lần.
 - **Lên cỡ:** thanh trên cùng cho biết cỡ tiếp theo và những món sẽ nuốt được khi đạt cỡ đó.
 - **Thành phố mọc lại:** từ 10 m trở lên, những thứ đã bị nuốt (bởi bạn hay đối thủ) lần lượt mọc lại, luôn ở ngoài tầm nhìn và cách xa bạn, ưu tiên những món to nhất mà bạn vẫn nuốt được. Càng to thì mọc càng nhanh (khoảng 1,5 món/giây ở 10 m, khoảng 7 món/giây từ 28 m), nên cuối game vẫn còn thứ để ăn. Công trình đặc biệt không mọc lại.

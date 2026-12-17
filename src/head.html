@@ -216,8 +216,8 @@ body.fever .dash{background:var(--cyan);box-shadow:0 5px 0 #1f97cf}
 .rtag.prey{background:var(--green);border-color:#fff;color:#fff}
 .rtag.prey::before{content:"ĂN ĐƯỢC · ";font-weight:900}
 .rtag.bite,.rtag.duel{background:#3f8fed;border-color:#fff;color:#fff}.rtag.bite::before{content:"CẮN! · ";font-weight:900}.rtag.duel::before{content:"LƯỚT CẮN · ";font-weight:900}
-.rtag.danger{background:var(--ink);border-color:var(--c);color:#fff}
-.rtag.danger::before{content:"NÉ! · ";font-weight:900;color:var(--gold)}
+.rtag.danger{background:#ffb020;border-color:#fff;color:var(--ink)}
+.rtag.danger::before{content:"NÉ! · ";font-weight:900}
 .rtag.edge{opacity:.82;font-size:11px;padding:2px 7px}
 .pin.shout{background:var(--ink);color:#fff;font-size:14px;border-radius:12px 12px 12px 3px}
 .cmp{margin:10px 0 0;padding:10px 12px;border-radius:14px;background:#fff0f6;color:var(--ink);font-size:14.5px;text-align:center}
@@ -332,7 +332,7 @@ body.fever .dash{background:var(--cyan);box-shadow:0 5px 0 #1f97cf}
 .tut .skip{border:0;background:#f0ebe2;color:var(--muted);font:inherit;font-size:12.5px;font-weight:800;padding:5px 11px;border-radius:99px;cursor:pointer}
 .tut .skip:active{transform:translateY(1px)}
 .tut p{margin:6px 0 8px;font-size:15px;line-height:1.4;font-weight:600;color:var(--ink)}
-.tut .dots{display:flex;gap:5px}.ttag{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:900;color:#fff;white-space:nowrap;vertical-align:1px}.ttag.prey{background:var(--green)}.ttag.danger{background:var(--ink)}.ttag.deadly{background:var(--red)}
+.tut .dots{display:flex;gap:5px}.ttag{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11.5px;font-weight:900;color:#fff;white-space:nowrap;vertical-align:1px}.ttag.prey{background:var(--green)}.ttag.danger{background:#ffb020;color:var(--ink)}.ttag.deadly{background:var(--red)}
 .tut .dots i{width:18px;height:5px;border-radius:99px;background:#e9e3d8}
 .tut .dots i.on{background:var(--pink)}
 .tut .dots i.ok{background:var(--green)}
@@ -598,8 +598,17 @@ body:has(.deal) #tags,body:has(.deal) .seek{visibility:hidden}
 .ph .cay{right:calc(23px + env(safe-area-inset-right,0px));bottom:calc(110px + env(safe-area-inset-bottom,0px))}
 .ph .hint{gap:8px;padding:8px 16px 8px 10px;border-width:2px;font-size:13px}.ph .hint svg{width:30px;height:30px}
 .ph .tut{top:calc(60px + env(safe-area-inset-top,0px));width:calc(100% - 24px);padding:12px 16px 14px}
-/* a rival off screen: a dot with its size, its own colour round it, and an arrow towards it */
-.ph .rtag.edge{display:grid;place-items:center;width:34px;height:34px;padding:0;border:3px solid var(--c);border-radius:50%;font-size:11px;font-weight:900;letter-spacing:-.02em;opacity:1;font-variant-numeric:tabular-nums}.ph .rtag.edge[hidden]{display:none}
-.ph .rtag.edge::before{content:none}
-.ph .rtag.edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;margin:-5px 0 0 -4px;border-left:8px solid var(--c);border-top:5px solid transparent;border-bottom:5px solid transparent;transform:rotate(var(--a,0deg)) translateX(21px)}
+.ph .rtag:not(.edge){display:flex;align-items:center;gap:5px}.ph .rtag::before{content:none}.ph .rtag b{font-weight:900}.ph .rtag:not(.edge) b+span::before{content:"·";margin-right:5px}
+.ph .rtag .ic{width:15px;height:15px;flex:none;margin-left:-3px}.ph .rtag.deadly:not(.edge){padding:5px 12px;font-size:13px}.ph .rtag.deadly .ic{width:19px;height:19px}
+/* a rival off screen: a mark whose shape says how dangerous it is (octagon: run, triangle: beware, disc: food), the word, and an arrow towards it */
+.ph .rtag.edge{width:40px;height:40px;padding:0;background:none;border:0;border-radius:0;box-shadow:none;opacity:1;animation:none}
+.ph .rtag.edge .mk{display:block;width:40px;height:40px;filter:drop-shadow(0 2px 0 rgba(43,36,56,.28));transform:scale(var(--z,1))}
+.ph .rtag.edge.deadly .mk{animation:mkP .45s ease-in-out infinite alternate}@keyframes mkP{to{transform:scale(calc(var(--z,1) * 1.14))}}
+.ph .rtag.edge span{position:absolute;left:50%;top:33px;transform:translateX(-50%);padding:2px 7px 2px 5px;border-radius:99px;background:#fff;color:var(--ink);font-size:10px;font-weight:900;line-height:1.25;box-shadow:0 1px 0 rgba(43,36,56,.25)}
+.ph .rtag.edge span::before{content:"";display:inline-block;width:7px;height:7px;margin-right:4px;border-radius:50%;background:var(--c)}
+.ph .rtag.edge.down span{top:-9px}
+.ph .rtag.edge.deadly span{background:#e5484d;color:#fff}.ph .rtag.edge.deadly span::before{box-shadow:0 0 0 1.5px #fff}
+.ph .rtag.edge:not(.deadly):not(.danger):not(.prey):not(.bite):not(.duel) span{top:11px}
+.ph .rtag.edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;margin:-6px 0 0 -4px;border-left:9px solid var(--k);border-top:6px solid transparent;border-bottom:6px solid transparent;transform:rotate(var(--a,0deg)) translateX(calc(13px + 13px * var(--z,1)));filter:drop-shadow(0 0 1px #fff)}
+.ph .rtag.edge[hidden]{display:none}@media (prefers-reduced-motion:reduce){.ph .rtag.edge.deadly .mk{animation:none}}
 </style>

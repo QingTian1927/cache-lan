@@ -1577,21 +1577,47 @@ function underMsg(x, y) {
 }
 // phones: a rival off screen is a dot on the edge, in its direction from the middle of the screen
 function edgeDots(list) {
-  const W = innerWidth, Ht = innerHeight, L = 32, R = W - 32, T = room.top + 26, Bt = Ht - 34, put = [];
+  const W = innerWidth, Ht = innerHeight, L = 38, R = W - 38, T = room.top + 32, Bt = Ht - 40, put = [];
   for (const [tag, x, y, behind] of list) {
     let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
-    const k = Math.min((W / 2 - 32) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - T : Bt - Ht / 2) / Math.abs(dy || 1e-3)); let px = W / 2 + dx * k, py = Ht / 2 + dy * k;
-    const side = px < L + 1 || px > R - 1, step = side ? (py > Ht / 2 ? -44 : 44) : (px > W / 2 ? -44 : 44);
+    const k = Math.min((W / 2 - 38) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - T : Bt - Ht / 2) / Math.abs(dy || 1e-3)); let px = W / 2 + dx * k, py = Ht / 2 + dy * k;
+    const side = px < L + 1 || px > R - 1, step = side ? (py > Ht / 2 ? -60 : 60) : (px > W / 2 ? -60 : 60);
     for (let i = 0; i < 6; i++) {
       if (px > W - 126 && py > Ht - 150) { if (side) py = Ht - 150; else px = W - 126; }   // the dash button
-      if (!put.some(q => Math.hypot(q[0] - px, q[1] - py) < 42)) break; if (side) py += step; else px += step;
+      if (!put.some(q => Math.hypot(q[0] - px, q[1] - py) < 58)) break; if (side) py += step; else if (px + step < L || px + step > R) py += 60; else px += step;
     }
-    put.push([px, py]); tag.style.visibility = underMsg(px, py) ? 'hidden' : ''; tag.style.setProperty('--a', Math.atan2(dy, dx).toFixed(2) + 'rad'); tag.style.transform = `translate(${px.toFixed(0)}px,${py.toFixed(0)}px) translate(-50%,-50%)`;
+    put.push([px, py]); tag.style.visibility = underMsg(px, py) ? 'hidden' : ''; tag.classList.toggle('down', dy > Math.abs(dx) * .6); tag.style.setProperty('--a', Math.atan2(dy, dx).toFixed(2) + 'rad'); tag.style.transform = `translate(${px.toFixed(0)}px,${py.toFixed(0)}px) translate(-50%,-50%)`;
   }
+}
+// how dangerous a rival is, told by shape, picture and word as well as by colour: [word, picture, outline of the mark, ring on the ground]
+const GLYPH = {
+  skull: '<path d="M12 4c-4.6 0-7.6 3-7.6 6.8 0 2.4 1.1 4 2.9 5V19c0 .7.5 1.2 1.2 1.2h7c.7 0 1.2-.5 1.2-1.2v-3.2c1.8-1 2.9-2.6 2.9-5C19.6 7 16.6 4 12 4z" fill="#fff"/><circle cx="9" cy="11.2" r="1.9" fill="#1d1a22"/><circle cx="15" cy="11.2" r="1.9" fill="#1d1a22"/><path d="M10.6 17.4v2.6M13.4 17.4v2.6" stroke="#1d1a22" stroke-width="1.3"/>',
+  warn: '<path d="M12 6.2v7.4" stroke="#1d1a22" stroke-width="3.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.9" fill="#1d1a22"/>',
+  eat: '<path d="M12 12l7.4-4.6A8.7 8.7 0 1 0 19.4 16.600z" fill="#fff"/><circle cx="12.4" cy="7.4" r="1.4" fill="#1d1a22"/>',
+  teeth: '<path d="M4 6h16v3.200l-2.700 3.300L14.700 9.200 12 12.500 9.300 9.200 6.700 12.500 4 9.200zM4 18.500h16v-2.200l-2.700-3-2.600 3-2.700-3-2.700 3-2.600-3-2.700 3z" fill="#fff"/>',
+  bolt: '<path d="M13.600 3L6 13.600h4.600L9.400 21 18 10.400h-5.200z" fill="#fff"/>'
+};
+const MARK = {round: '<circle cx="20" cy="20" r="17"/>', stop: '<path d="M13 3h14l10 10v14L27 37H13L3 27V13z"/>', tri: '<path d="M20 3.500L37.500 35h-35z"/>'};
+const LEVEL = {
+  deadly: ['CHẠY!', 'skull', 'stop', '#e5484d'], danger: ['NÉ!', 'warn', 'tri', '#ffb020'], prey: ['ĂN ĐƯỢC', 'eat', 'round', '#2fb874'],
+  bite: ['CẮN!', 'teeth', 'round', '#3f8fed'], duel: ['LƯỚT CẮN', 'bolt', 'round', '#3f8fed'], even: ['', '', '', '']
+};
+const SHORT = {prey: 'ĂN', duel: 'LƯỚT'};   // under the marks on the screen edge
+function tagFill(tag, lv, edge, name, size) {   // phones
+  const key = lv + edge + name + size; if (tag._t === key) return; tag._t = key; const [word, pic, mark, col] = LEVEL[lv], s = document.createElement('span'), g = pic && GLYPH[pic];
+  tag.innerHTML = !g ? '' : edge ? `<svg class="mk" viewBox="0 0 40 40" aria-hidden="true"><g fill="${col}" stroke="#fff" stroke-width="3" stroke-linejoin="round">${MARK[mark]}</g><g transform="translate(${mark === 'tri' ? '9.2 11.4) scale(.9' : '8 8'})">${g}</g></svg>` : `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${g}</svg><b>${word}</b>`;
+  s.textContent = edge ? (g ? SHORT[lv] || word : size) : g ? name : `${name} · ${size}`; tag.appendChild(s); tag.style.setProperty('--k', col || 'var(--c)');
+}
+// a ring on the ground round each rival in sight, in the colour of its level; the ones to run from throb
+const RINGS = Array.from({length: 4}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.5, 40), new THREE.MeshBasicMaterial({transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); return m; });
+const ringCol = Object.fromEntries(Object.entries(LEVEL).filter(([, v]) => v[3]).map(([k, v]) => [k, lin(v[3])]));
+function groundRing(i, rv, lv) {
+  const m = RINGS[i]; if (!m) return; m.visible = !!rv && lv !== 'even' && rv.ballG.visible && (G.mode === 'play' || G.mode === 'pause'); if (!m.visible) return;
+  const bad = lv === 'deadly', k = bad && !CALM ? Math.sin(G.clock * 9) * .5 + .5 : 0; m.position.set(rv.x, .12, rv.z); m.scale.setScalar(rv.r * (1 + k * .14)); m.material.color.copy(ringCol[lv]); m.material.opacity = bad ? .95 - k * .25 : lv === 'danger' ? .85 : .5;
 }
 const fmtDot = r => { const m = r * M_PER_R; return m < 9.95 ? m.toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : String(Math.round(m)); };
 function hud() {
-  hudRoom(); const dots = [];
+  hudRoom(); const dots = []; let ri = 0;
   if (G.mode === 'play') missTick();
   rageUI();
   // rival name tags follow their balls
@@ -1599,18 +1625,21 @@ function hud() {
     // on screen the tag floats above the ball; off screen it sticks to the nearest edge so you always know where rivals are
     let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1, x0 = x, y0 = y; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
     const W = innerWidth, Ht = innerHeight, top = PH ? room.top : MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - (PH ? 12 : MP.on ? 132 : 108),   // (room for the mission pills)
-      edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
-    if (edge) y = Math.min(bot, Math.max(top + 14, y));
+      [cx, cy] = PH ? screenOf(rv.x, rv.r, rv.z) : [x, y], edge = behind || cx < 8 || cx > W - 8 || cy < top || cy > bot;   // (a phone: while the middle of the ball is in sight, the tag stays with it)
+    if (edge || PH) y = Math.min(bot, Math.max(top + (PH ? 30 : 14), y));
     rv.tag.hidden = G.mode === 'title' || !!rv.tutOff; rv.tag.classList.toggle('edge', edge);
-    const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, open = MP.on && rel === 'even' && !rv.safe,
-      txt = !PH ? `${rv.name} · ${fmtM(rv.rT)}` : edge ? fmtDot(rv.rT) : prey || danger || deadly || open ? rv.name : `${rv.name} · ${fmtM(rv.rT)}`;   // (a phone: the word that matters and the name)
+    const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, open = MP.on && rel === 'even' && !rv.safe, bite = open && rv.r * BITE_Q <= B.r,
+      lv = deadly ? 'deadly' : danger ? 'danger' : prey ? 'prey' : bite ? 'bite' : open ? 'duel' : 'even', far = Math.hypot(rv.x - B.x, rv.z - B.z) / B.r,
+      txt = `${rv.name} · ${fmtM(rv.rT)}`; groundRing(ri++, rv.tutOff ? null : rv, lv);
     rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
-    rv.tag.classList.toggle('bite', open && rv.r * BITE_Q <= B.r); rv.tag.classList.toggle('duel', open && rv.r * BITE_Q > B.r);   // you bite it by touching / only with a dash
-    if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
+    rv.tag.classList.toggle('bite', bite); rv.tag.classList.toggle('duel', open && !bite);   // you bite it by touching / only with a dash
+    if (PH) { tagFill(rv.tag, lv, edge, rv.name, edge ? fmtDot(rv.rT) : fmtM(rv.rT)); rv.tag.style.setProperty('--z', deadly || danger ? Math.min(1.3, Math.max(1, 1.6 - far * .06)).toFixed(2) : 1); }   // a threat grows as it comes closer
+    else if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
     const hw = (rv.tag.offsetWidth || 120) / 2 + (PH ? 12 : 6); x = Math.min(W - hw, Math.max(hw, x)); if (PH) rv.tag.style.visibility = underMsg(x, y - 12) ? 'hidden' : '';
     if (PH && edge) { if (!rv.tag.hidden) dots.push([rv.tag, x0, y0, behind]); }
     else rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
   }
+  while (ri < RINGS.length) groundRing(ri++);
   if (dots.length) edgeDots(dots);
   // the level-up pointer: above the target when it is on screen, on the screen edge pointing at it when it is not
   const sk = $('#seek');
@@ -1624,7 +1653,7 @@ function hud() {
     if (!behind && x > 40 && x < W - 40 && y > (PH ? room.top + 30 : 120) && y < Ht - 120) { x = Math.min(W - sw, Math.max(sw, x)); if (PH) sk.style.visibility = underMsg(x, y - 20) ? 'hidden' : ''; sk.classList.remove('edge'); sk.style.setProperty('--a', '90deg'); sk.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
     else {
       let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
-      const hw = sw + (PH ? 42 : -2), k = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - (PH ? room.top + 72 : 185) : Ht / 2 - 130) / Math.abs(dy || 1e-3)); let sy = Ht / 2 + dy * k;
+      const hw = sw + (PH ? Math.min(62, W / 2 - sw - 4) : -2), k = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - (PH ? room.top + 72 : 185) : Ht / 2 - 130) / Math.abs(dy || 1e-3)); let sy = Ht / 2 + dy * k;
       if (PH) { const clear = B.r * 1.25 / (G.camD * Math.tan(camera.fov * Math.PI / 360)) * Ht / 2 + 34; if (Math.abs(sy - Ht / 2) < clear) sy = Ht / 2 + (dy < 0 ? -clear : clear); }   // beside the ball, not on it
       if (PH) sk.style.visibility = underMsg(W / 2 + dx * k, sy) ? 'hidden' : '';
       sk.classList.add('edge'); sk.style.setProperty('--a', Math.atan2(dy, dx) * 180 / Math.PI + 'deg');
