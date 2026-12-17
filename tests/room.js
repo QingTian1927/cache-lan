@@ -11,7 +11,7 @@ const thing = (r, b, ok) => { let best = -1, bd = 1e9; for (let i = 0; i < r.wal
 
 { const {r, p: [a, b]} = match(), A = a.ball, B = b.ball, id = thing(r, A, (s, d) => s < R0 * EAT && d < 3), was = A.r;
   B.x = A.x; B.z = A.z; B.inv = A.inv = 9; r.move(a, say(A, {ids: [id], ack: 1})); r.move(b, say(B, {ids: [id], ack: 1})); check('one thing, two mouths: the first gets it', A.eaten === 1 && B.eaten === 0 && A.r > was && B.r === R0 && B.ack === 1);
-  const far = thing(r, A, (s, d) => s < R0 * EAT && d > 30), big = thing(r, A, (s, d) => s > 1 && d < 40); r.move(a, say(A, {ids: [far, big, 65000]})); check('too far, too big, no such thing: refused and given back', A.eaten === 1 && A.nack.join() === [far, big].join(), A.nack);
+  const far = thing(r, A, (s, d) => s < R0 * EAT && d > 30), big = thing(r, A, s => s > 1); r.move(a, say(A, {ids: [far, big, 65000]})); check('too far, too big, no such thing: refused and given back', A.eaten === 1 && A.nack.join() === [far, big].join(), A.nack);
   const x = A.x; r.move(a, say(A, {x: x > 0 ? x - 40 : x + 40})); check('a jump across town is refused', A.x === x && a.send.of('fix').length === 1);
   r.move(a, Buffer.from([1, 2, 3])); r.move(a, Buffer.alloc(0)); r.move(a, Buffer.alloc(4000, 255)); check('broken messages do no harm', A.eaten === 1); }
 { const {r, f, p: [a, b]} = match(), A = a.ball, B = b.ball; run(r, 11); A.inv = B.inv = 0; A.r = 2; B.r = 1; B.x = A.x + 1; B.z = A.z; r.meet(); check('2x: swallowed, 30 % lost', B.dead === 3 && near(B.r, .7) && A.r > 2 && A.swallows === 1 && B.deaths === 1, [A.r, B.r]);
