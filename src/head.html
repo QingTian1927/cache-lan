@@ -569,4 +569,37 @@ body:has(.deal) #tags,body:has(.deal) .seek{visibility:hidden}
 .lbList em{width:auto;min-width:18px}.lbList span{overflow:hidden;text-overflow:ellipsis}.panel p.lbGap{margin:0;text-align:center}.lbBox .mpRank>div{background:#fff}.lbBox .mpRank>div.me{outline:2px solid var(--pink)}.lbLinks{display:flex;justify-content:center;gap:18px}.lbLinks .linkbtn{width:auto}
 .mpBoard{position:fixed;left:calc(10px + env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));z-index:4;display:grid;gap:3px;width:148px;padding:7px 9px;border-radius:14px;background:rgba(255,255,255,.9);font-size:12px;font-weight:700;pointer-events:none}.mpBoard[hidden]{display:none}.mpBoard div{display:flex;align-items:center;gap:6px}.mpBoard i{width:9px;height:9px}.mpBoard span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mpBoard .me{font-weight:900}
 .mpNote{position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:7;padding:10px 16px;border-radius:99px;background:var(--ink);color:#fff;font-size:15px;font-weight:800;white-space:nowrap;pointer-events:none}.mpNote[hidden]{display:none}
+/* phones held upright: everything on one grid (12 px from the screen edge, 8 px between things), so the city has the room.
+   --mh: height of the mission pills, --ht: where the HUD ends and messages start (both set in hudRoom) */
+.ph .hud{top:calc(10px + env(safe-area-inset-top,0px));width:calc(100% - 24px);display:flex;gap:8px;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
+.ph .tm,.ph .sz,.ph .hbtn{height:38px;border-radius:99px;background:rgba(255,250,240,.95);box-shadow:0 2px 0 rgba(43,36,56,.16)}
+.ph .tm{gap:7px;padding:0 13px 0 9px;font-size:16px;line-height:1}.ph .tm svg{width:20px;height:20px}
+.ph .sz{display:flex;align-items:center;gap:11px;padding:0 14px}.ph .sz .top{display:block;line-height:1}.ph .sz small{display:none}.ph .sz b{font-size:17px}.ph .sz.up b,.ph #szTxt.pop{animation-name:szPh}@keyframes szPh{50%{transform:scale(1.07)}}
+.ph .sz .bar{flex:none;width:44px;height:6px}
+.ph .hbtn{position:relative;width:38px;margin-left:auto}.ph .hbtn::after{content:"";position:absolute;inset:-6px}.ph .hbtn svg{width:16px;height:16px}
+.ph .missBar{left:calc(12px + env(safe-area-inset-left,0px));top:calc(56px + env(safe-area-inset-top,0px));transform:none;flex-wrap:wrap;gap:6px;max-width:calc(100% - 24px)}
+.ph .missBar.mp{max-width:calc(100% - 182px)}
+.ph .mpill{height:30px;gap:6px;padding:0 11px 0 4px;border:2px solid #2fb874;font-size:12.5px;line-height:1}
+.ph .mpill.t1{border-color:#3f8fed}.ph .mpill.t2{border-color:#f95396}.ph .mpill.t3{border-color:#2b2438}.ph .mpill canvas{display:block}
+.ph .combo{left:calc(14px + env(safe-area-inset-left,0px));top:calc(64px + var(--mh,0px) + env(safe-area-inset-top,0px));text-align:left}
+.ph .combo b{font-size:25px;transform-origin:left center}.ph .combo span,.ph .combo em,.ph .combo .ctime{display:none}
+.ph .combo .cmeter{width:58px;height:6px;margin:5px 0 0 1px}.ph .combo.near .cmeter{animation:none}
+.ph .feverbox,.ph .feverbox.card{display:none}
+.ph .mpBoard{left:auto;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px));bottom:auto;width:146px;gap:4px;padding:8px 11px;border-radius:14px;background:rgba(255,250,240,.92);font-size:11.5px;line-height:1.25}
+.ph .mpBoard div{gap:6px}.ph .mpBoard i{width:8px;height:8px}.ph .mpBoard b{font-weight:800;white-space:nowrap}.ph .mpBoard .me{color:var(--momo)}
+.ph .toast,.ph.hasMiss .toast{top:calc(var(--ht,140px) + env(safe-area-inset-top,0px));max-width:min(300px,calc(100% - 48px));padding:8px 16px 9px;border-width:2px;border-radius:16px;box-shadow:0 3px 0 rgba(43,36,56,.16)}
+.ph .toast.lvl{box-shadow:0 3px 0 var(--pinkE)}.ph .toast b{margin-bottom:2px;font-size:10.5px}.ph .toast span{font-size:14px;line-height:1.35}
+.ph .callout{top:calc(var(--ht,140px) + 4px + env(safe-area-inset-top,0px));padding:0 28px;font-size:26px;line-height:1.2;text-wrap:balance}.ph .callout.gold{font-size:28px}.ph .callout.small{font-size:18px}
+.ph .kob{top:calc(var(--ht,140px) + 88px + env(safe-area-inset-top,0px));width:184px;margin:-92px 0 0 -92px}
+.ph .kot small{font-size:10.5px;-webkit-text-stroke-width:3px}.ph .kot b{margin:3px 0 5px;font-size:20px;-webkit-text-stroke-width:4px;white-space:nowrap}.ph .kot span{padding:3px 8px;font-size:9.5px}.ph .kot em{display:none}
+.ph .pin{padding:4px 10px;line-height:1.2}.ph .pin.shout{padding:5px 10px}
+.ph .seek span{padding:5px 12px;font-size:12.5px;line-height:1.2}.ph .seek i{border-left-width:11px;border-top-width:7px;border-bottom-width:7px}
+.ph .rtag{padding:4px 10px;font-size:11.5px;line-height:1.2}
+.ph .cay{right:calc(23px + env(safe-area-inset-right,0px));bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.ph .hint{gap:8px;padding:8px 16px 8px 10px;border-width:2px;font-size:13px}.ph .hint svg{width:30px;height:30px}
+.ph .tut{top:calc(60px + env(safe-area-inset-top,0px));width:calc(100% - 24px);padding:12px 16px 14px}
+/* a rival off screen: a dot with its size, its own colour round it, and an arrow towards it */
+.ph .rtag.edge{display:grid;place-items:center;width:34px;height:34px;padding:0;border:3px solid var(--c);border-radius:50%;font-size:11px;font-weight:900;letter-spacing:-.02em;opacity:1;font-variant-numeric:tabular-nums}.ph .rtag.edge[hidden]{display:none}
+.ph .rtag.edge::before{content:none}
+.ph .rtag.edge::after{content:"";position:absolute;left:50%;top:50%;width:0;height:0;margin:-5px 0 0 -4px;border-left:8px solid var(--c);border-top:5px solid transparent;border-bottom:5px solid transparent;transform:rotate(var(--a,0deg)) translateX(21px)}
 </style>

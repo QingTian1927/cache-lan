@@ -40,9 +40,10 @@ const sun = new THREE.DirectionalLight('#ffe7b8', 1.12);
 sun.castShadow = !LITE; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .02;
 scene.add(sun, sun.target);
 const world = new THREE.Group(); scene.add(world);
+let PH = false;   // a phone held upright: the compact HUD (the .ph rules in head.html) and a camera further back
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
-  camera.fov = w / h < .7 ? 48 : 42; camera.updateProjectionMatrix();
+  camera.fov = w / h < .7 ? 48 : 42; camera.updateProjectionMatrix(); PH = w / h < .8 && w <= 600; document.body.classList.toggle('ph', PH);
 }
 addEventListener('resize', resize); resize();
 
@@ -788,7 +789,7 @@ function spawnRival(k, x, z, r) {
   e.tag = document.createElement('div'); e.tag.className = 'rtag'; e.tag.style.setProperty('--c', col); $('#tags').appendChild(e.tag);
   rivals.push(e); return e;
 }
-const PORTRAIT = () => camera.aspect < .8, camDist = () => (4.2 + B.r * 7.4) * (PORTRAIT() ? 1.22 : 1);   // phones held upright see less to the sides: pull back a little
+const PORTRAIT = () => camera.aspect < .8, camDist = () => (4.2 + B.r * (PH ? 9.8 : 7.4)) * (PORTRAIT() ? 1.22 : 1);   // phones held upright see less to the sides: pull back a little, and more as the ball grows
 // a street cell at least minD from every point given (as far as can be found)
 function roadNear([x0, z0], a, b) {
   const roads = [...city.lay.road.keys()].filter(i => city.lay.road[i]).map(i => [cellX(i % NC), cellX(i / NC | 0)]).filter(([x, z]) => { const d = Math.hypot(x - x0, z - z0); return d >= a && d <= b; });
@@ -1103,7 +1104,7 @@ function knockout(rv) {
   floatLabel(pick(['Ơ kìa!', 'Ván sau nhé!', 'Hẹn gặp lại!', 'Thua rồi~']), false, true);
   const ko = $('#ko'); clearTimeout(koT);
   ko.style.setProperty('--c', rv.color); ko.style.setProperty('--d', rv.dark);
-  $('#koName').textContent = rv.name;
+  $('#koName').textContent = rv.name; $('#koName').style.fontSize = PH ? Math.min(18, 172 / rv.name.length) + 'px' : ''; if (PH) { koTill = performance.now() + 1350; toastOff(); callEl.hidden = true; }
   $('#koSub').textContent = rv.eaten ? `+ ${rv.eaten} món nó đã ăn` : 'Một miếng ngon!';
   $('#koNum').textContent = G.rivalsEaten > 1 ? `Đối thủ thứ ${G.rivalsEaten}` : 'Đối thủ đầu tiên';
   ko.hidden = true; void ko.offsetWidth; ko.hidden = false;
@@ -1179,7 +1180,7 @@ function fxSwallow(rv) {
 const callEl = $('#callout'); let callT = 0, callAt = 0;
 // a big word that pops in the upper middle of the screen for well under a second
 function callout(text, tone = '', force = false) {
-  const now = performance.now(); if (!force && now - callAt < 650) return; callAt = now;
+  const now = performance.now(); if (!force && now - callAt < 650) return; if (PH) { if (now < koTill) return; if (!force && now < toastTill) return; toastOff(); } callAt = now;   // (a phone shows one message at a time)
   clearTimeout(callT); callEl.className = 'callout ' + tone; callEl.textContent = text; callEl.hidden = true; void callEl.offsetWidth; callEl.hidden = false;
   callT = setTimeout(() => { callEl.hidden = true; }, 800);
 }
@@ -1192,6 +1193,7 @@ function collect(label) {
   coll.add(label); collNew++;
   clearTimeout(collSaveT); collSaveT = setTimeout(() => store.set('coll', [...coll]), 400);
   const now = performance.now(); if (now - collShowAt < 1100) return; collShowAt = now;
+  if (PH) { tone(1568, .07, 'triangle', .05, 1.2, .05); return; }   // no room for the badge: just the chime
   const el = $('#newBadge'); el.querySelector('b').textContent = label; el.querySelector('i').textContent = `${coll.size}/${COLL_ALL.length}`;
   el.hidden = true; void el.offsetWidth; el.hidden = false; clearTimeout(el._t); el._t = setTimeout(() => { el.hidden = true; }, 2000);
   tone(1568, .07, 'triangle', .05, 1.2, .05);
@@ -1199,7 +1201,8 @@ function collect(label) {
 let szPopAt = 0;
 function sizePop() { const now = performance.now(); if (now - szPopAt < 90) return; szPopAt = now; const el = $('#szTxt'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 // a speech bubble above something in the world
-function shoutAt(x, y, z, text) { const [sx, sy] = screenOf(x, y, z), el = document.createElement('div'); el.className = 'pin shout'; el.textContent = text; el.style.left = sx + 'px'; el.style.top = sy + 'px'; pinsEl.appendChild(el); setTimeout(() => el.remove(), 1150); }
+function shoutAt(x, y, z, text) { const [sx, sy] = screenOf(x, y, z); if (PH && (sy < room.top + 12 || sy > innerHeight - 30 || performance.now() < koTill)) return; const el = document.createElement('div'); el.className = 'pin shout'; el.textContent = text; el.style.top = sy + 'px'; if (PH) pinsEl.querySelectorAll('.shout').forEach(e => e.remove()); pinsEl.appendChild(el); pinX(el, sx, PH ? 54 : 12); setTimeout(() => el.remove(), 1150); }
+const pinX = (el, x, m = 12) => { const hw = el.offsetWidth / 2 * 1.1 + m; el.style.left = Math.min(innerWidth - hw, Math.max(hw, x)) + 'px'; };   // never cut off by the screen edge
 
 /* ---------------- combo and frenzy ---------------- */
 const FEVER_AT = 25, FEVER_T = 6;
@@ -1210,7 +1213,7 @@ function showCombo() {
   // build-up to the frenzy: how far this streak is from the next one (25, then every 50)
   const next = B.combo < FEVER_AT ? FEVER_AT : (Math.floor(B.combo / 50) + 1) * 50, prev = next === FEVER_AT ? 0 : next - 50, k = (B.combo - prev) / (next - prev);
   comboEl.classList.toggle('fev', B.fever > 0); comboEl.classList.toggle('near', B.fever <= 0 && k >= .75);
-  $('#cmFill').style.width = (B.fever > 0 ? 100 : k * 100).toFixed(0) + '%';
+  if (!(B.fever > 0 && PH)) $('#cmFill').style.width = (B.fever > 0 ? 100 : k * 100).toFixed(0) + '%';
   $('#cmTxt').textContent = B.fever > 0 ? 'ĐANG CUỒNG!' : k >= .75 ? `Sắp cuồng! ${next - B.combo}` : `Cuồng ${B.combo - prev}/${next - prev}`;
   comboEl.classList.remove('hit'); void comboEl.offsetWidth; comboEl.classList.add('hit');
 }
@@ -1218,12 +1221,12 @@ function startFever() {
   B.fever = FEVER_T; G.fevers = (G.fevers || 0) + 1;
   if (CTL === 'tap' && seek.on) seek.left = Math.max(seek.left, CHAIN_FEVER);   // the frenzy takes the wheel
   sfx.fever(); buzz([20, 30, 20, 30, 40]); G.punch = .25;
-  document.body.classList.add('fever'); toast('CHẾ ĐỘ CUỒNG!', 'Nhanh hơn, và hút mọi thứ nhỏ xung quanh!', 'lvl');
+  document.body.classList.add('fever'); if (!PH || G.fevers < 2) toast('CHẾ ĐỘ CUỒNG!', PH ? 'Nhanh hơn, hút mọi đồ nhỏ!' : 'Nhanh hơn, và hút mọi thứ nhỏ xung quanh!', 'lvl');
   sparkleAt3D(2.2);
 }
-function endFever() { B.fever = 0; seek.left = Math.min(seek.left, CHAIN); document.body.classList.remove('fever'); B.mat.emissive.setRGB(0, 0, 0); }
+function endFever() { B.fever = 0; seek.left = Math.min(seek.left, CHAIN); document.body.classList.remove('fever'); B.mat.emissive.setRGB(0, 0, 0); if (PH) { comboEl.classList.remove('fev'); if (B.combo < 3) comboEl.hidden = true; } }
 function bigMoment(text, word = 'KHỔNG LỒ!') {
-  G.slow = .9; G.punch = .35; sparkleAt3D(3); toast('WOW', text, 'lvl'); buzz([40, 40, 60]); callout(word, 'gold', true);
+  G.slow = .9; G.punch = .35; sparkleAt3D(3); toast('WOW', text, 'lvl'); buzz([40, 40, 60]); if (!PH) callout(word, 'gold', true);
   if (word === 'HUYỀN THOẠI!' && !CALM) { const W = innerWidth; for (let k = 0; k < 40; k++) setTimeout(() => sparkle(rnd(0, W), rnd(80, innerHeight * .5), true, 120, 160), k * 12); }
 }
 
@@ -1560,24 +1563,55 @@ function updateCamera(dt, snap) {
 /* ---------------- HUD ---------------- */
 const fmtM = r => (r * M_PER_R).toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + ' m';
 let hudKey = '';
+// phones: where the mission pills end and where messages may start
+const room = {at: -9, mh: -1, top: 140};
+function hudRoom() {
+  if (!PH || (G.clock - room.at < .25 && G.clock >= room.at)) return; room.at = G.clock;
+  const bar = $('#missBar'); if (bar) bar.classList.toggle('mp', MP.on);
+  const mh = bar && !bar.hidden ? bar.offsetHeight : 0, top = Math.max(MP.on ? 152 : 0, 112 + mh); if (mh === room.mh && top === room.top) return;
+  room.mh = mh; room.top = top; document.body.style.setProperty('--mh', mh + 'px'); document.body.style.setProperty('--ht', top + 'px');
+}
+// phones: nothing peeps out from behind a message
+function underMsg(x, y) {
+  const now = performance.now(), h = now < koTill ? 180 : now < toastTill ? toastH : now < callAt + 800 ? 44 : 0; return h > 0 && y > room.top - 18 && y < room.top + h + 34 && Math.abs(x - innerWidth / 2) < (now < koTill ? 100 : innerWidth / 2 - 8);
+}
+// phones: a rival off screen is a dot on the edge, in its direction from the middle of the screen
+function edgeDots(list) {
+  const W = innerWidth, Ht = innerHeight, L = 32, R = W - 32, T = room.top + 26, Bt = Ht - 34, put = [];
+  for (const [tag, x, y, behind] of list) {
+    let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
+    const k = Math.min((W / 2 - 32) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - T : Bt - Ht / 2) / Math.abs(dy || 1e-3)); let px = W / 2 + dx * k, py = Ht / 2 + dy * k;
+    const side = px < L + 1 || px > R - 1, step = side ? (py > Ht / 2 ? -44 : 44) : (px > W / 2 ? -44 : 44);
+    for (let i = 0; i < 6; i++) {
+      if (px > W - 126 && py > Ht - 150) { if (side) py = Ht - 150; else px = W - 126; }   // the dash button
+      if (!put.some(q => Math.hypot(q[0] - px, q[1] - py) < 42)) break; if (side) py += step; else px += step;
+    }
+    put.push([px, py]); tag.style.visibility = underMsg(px, py) ? 'hidden' : ''; tag.style.setProperty('--a', Math.atan2(dy, dx).toFixed(2) + 'rad'); tag.style.transform = `translate(${px.toFixed(0)}px,${py.toFixed(0)}px) translate(-50%,-50%)`;
+  }
+}
+const fmtDot = r => { const m = r * M_PER_R; return m < 9.95 ? m.toLocaleString('vi-VN', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : String(Math.round(m)); };
 function hud() {
+  hudRoom(); const dots = [];
   if (G.mode === 'play') missTick();
   rageUI();
   // rival name tags follow their balls
   for (const rv of rivals) {
     // on screen the tag floats above the ball; off screen it sticks to the nearest edge so you always know where rivals are
-    let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
-    const W = innerWidth, Ht = innerHeight, top = MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - (MP.on ? 132 : 108),   // (room for the mission pills)
+    let [x, y] = screenOf(rv.x, rv.r * 2.15 + .2, rv.z); const behind = _v.z > 1, x0 = x, y0 = y; if (behind) { x = innerWidth - x; y = innerHeight * 2; }
+    const W = innerWidth, Ht = innerHeight, top = PH ? room.top : MS.list.length && G.mode !== 'title' ? 140 : 96, bot = Ht - (PH ? 12 : MP.on ? 132 : 108),   // (room for the mission pills)
       edge = behind || x < 8 || x > W - 8 || y < top || y > bot;
     if (edge) y = Math.min(bot, Math.max(top + 14, y));
     rv.tag.hidden = G.mode === 'title' || !!rv.tutOff; rv.tag.classList.toggle('edge', edge);
-    const hw = (rv.tag.offsetWidth || 120) / 2 + 6; x = Math.min(W - hw, Math.max(hw, x));
-    const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, txt = `${rv.name} · ${fmtM(rv.rT)}`;
-    if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
+    const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, open = MP.on && rel === 'even' && !rv.safe,
+      txt = !PH ? `${rv.name} · ${fmtM(rv.rT)}` : edge ? fmtDot(rv.rT) : prey || danger || deadly || open ? rv.name : `${rv.name} · ${fmtM(rv.rT)}`;   // (a phone: the word that matters and the name)
     rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
-    { const open = MP.on && rel === 'even' && !rv.safe; rv.tag.classList.toggle('bite', open && rv.r * BITE_Q <= B.r); rv.tag.classList.toggle('duel', open && rv.r * BITE_Q > B.r); }   // you bite it by touching / only with a dash
-    rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
+    rv.tag.classList.toggle('bite', open && rv.r * BITE_Q <= B.r); rv.tag.classList.toggle('duel', open && rv.r * BITE_Q > B.r);   // you bite it by touching / only with a dash
+    if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
+    const hw = (rv.tag.offsetWidth || 120) / 2 + (PH ? 12 : 6); x = Math.min(W - hw, Math.max(hw, x)); if (PH) rv.tag.style.visibility = underMsg(x, y - 12) ? 'hidden' : '';
+    if (PH && edge) { if (!rv.tag.hidden) dots.push([rv.tag, x0, y0, behind]); }
+    else rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
   }
+  if (dots.length) edgeDots(dots);
   // the level-up pointer: above the target when it is on screen, on the screen edge pointing at it when it is not
   const sk = $('#seek');
   if (G.seek && (G.clock > G.seek.until || !G.seek.o.alive || G.mode !== 'play' || Math.hypot(G.seek.o.x - B.x, G.seek.o.z - B.z) < B.r + G.seek.o.s + .5)) G.seek = null;
@@ -1586,17 +1620,21 @@ function hud() {
     const o = G.seek.o; let [x, y] = screenOf(o.x, o.k.h * o.sc + .2, o.z); const behind = _v.z > 1, W = innerWidth, Ht = innerHeight;
     if (sk._t !== o.k.label) { sk.querySelector('span').textContent = 'Ăn được: ' + o.k.label; sk._t = o.k.label; }
     sk.hidden = false;
-    if (!behind && x > 40 && x < W - 40 && y > 120 && y < Ht - 120) { sk.classList.remove('edge'); sk.style.setProperty('--a', '90deg'); sk.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
+    const sw = (sk.offsetWidth || 140) / 2 + 12;
+    if (!behind && x > 40 && x < W - 40 && y > (PH ? room.top + 30 : 120) && y < Ht - 120) { x = Math.min(W - sw, Math.max(sw, x)); if (PH) sk.style.visibility = underMsg(x, y - 20) ? 'hidden' : ''; sk.classList.remove('edge'); sk.style.setProperty('--a', '90deg'); sk.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
     else {
       let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
-      const hw = (sk.offsetWidth || 140) / 2 + 10, k = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - 185 : Ht / 2 - 130) / Math.abs(dy || 1e-3));
+      const hw = sw + (PH ? 42 : -2), k = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - (PH ? room.top + 72 : 185) : Ht / 2 - 130) / Math.abs(dy || 1e-3)); let sy = Ht / 2 + dy * k;
+      if (PH) { const clear = B.r * 1.25 / (G.camD * Math.tan(camera.fov * Math.PI / 360)) * Ht / 2 + 34; if (Math.abs(sy - Ht / 2) < clear) sy = Ht / 2 + (dy < 0 ? -clear : clear); }   // beside the ball, not on it
+      if (PH) sk.style.visibility = underMsg(W / 2 + dx * k, sy) ? 'hidden' : '';
       sk.classList.add('edge'); sk.style.setProperty('--a', Math.atan2(dy, dx) * 180 / Math.PI + 'deg');
-      sk.style.transform = `translate(${(W / 2 + dx * k).toFixed(0)}px,${(Ht / 2 + dy * k).toFixed(0)}px) translate(-50%,-50%)`;
+      sk.style.transform = `translate(${(W / 2 + dx * k).toFixed(0)}px,${sy.toFixed(0)}px) translate(-50%,-50%)`;
     }
   }
   lmkPins();
   const db = $('#dashBtn'); db.hidden = G.mode !== 'play' && G.mode !== 'count';
   const cd = B.dashCd / (B.fever > 0 ? 1 : 2.4); db.classList.toggle('cd', cd > 0); $('#dashRing').setAttribute('stroke-dashoffset', (176 * cd).toFixed(1));
+  if (B.fever > 0 && PH) { if (comboEl.hidden) { comboEl.hidden = false; comboEl.querySelector('b').textContent = 'Cuồng'; } comboEl.classList.add('fev'); $('#cmFill').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%'; }   // the same little bar counts the frenzy down
   if (B.fever > 0) $('#feverBar').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%';
   const t = Math.max(0, G.t), key = Math.ceil(t) + '|' + B.rT.toFixed(3) + '|' + B.tier;
   if (key === hudKey) return; hudKey = key;
@@ -1616,15 +1654,18 @@ function seekNew() {
 }
 function levelUp() {
   const tr = TIERS[B.tier]; sfx.level(); buzz([20, 40, 20]); seekNew();
-  toast('LÊN CỠ', tr[1] + (tr[2] ? ` · giờ nuốt được ${tr[2]}` : ''), 'lvl');
+  toast('LÊN CỠ', PH && tr[2] ? `Giờ nuốt được ${tr[2]}` : tr[1] + (tr[2] ? ` · giờ nuốt được ${tr[2]}` : ''), 'lvl');
   const el = $('#sz'); el.classList.remove('up'); void el.offsetWidth; el.classList.add('up');
   sparkleAt3D(1.6);
 }
-let toastT = 0;
+let toastT = 0, toastTill = 0, toastH = 0, koTill = 0;
+const toastOff = () => { clearTimeout(toastT); $('#toastBox').innerHTML = ''; toastTill = 0; };
 function toast(kick, text, tone = '') {
   const box = $('#toastBox'); clearTimeout(toastT);
+  if (PH) { const now = performance.now(), wait = Math.max(callAt + 800, koTill) - now, mode = G.mode; if (wait > 0) { toastT = setTimeout(() => { if (G.mode === mode) toast(kick, text, tone); }, wait + 20); return; } }   // after the big word or the knockout
   box.innerHTML = ''; const el = document.createElement('div'); el.className = 'toast card ' + tone;
-  const b = document.createElement('b'), s = document.createElement('span'); b.textContent = kick; s.textContent = text; el.append(b, s); box.appendChild(el);
+  const b = document.createElement('b'), s = document.createElement('span'); b.textContent = kick; s.textContent = text; if (PH && (kick === 'LÊN CỠ' || kick === 'WOW')) b.hidden = true;
+  el.append(b, s); box.appendChild(el); if (PH) { toastH = el.offsetHeight; toastTill = performance.now() + 2200; }
   toastT = setTimeout(() => { box.innerHTML = ''; }, 2200);
 }
 const pinsEl = $('#pins');
@@ -1640,10 +1681,10 @@ function lmkPins() {
     if (!el) { el = document.createElement('div'); el.className = 'seek lmk'; el.innerHTML = '<i></i><span></span>'; el.querySelector('span').textContent = q.short[k]; document.body.appendChild(el); lmkEls.set(o, el); }
     el.hidden = false;
     let [x, y] = screenOf(o.x, o.k.h * o.sc + .2, o.z); const behind = _v.z > 1, W = innerWidth, Ht = innerHeight;
-    if (!behind && x > 40 && x < W - 40 && y > 150 && y < Ht - 120) { el.classList.remove('edge'); el.style.setProperty('--a', '90deg'); el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
+    if (!behind && x > 40 && x < W - 40 && y > 150 && y < Ht - 120) { const hw = (el.offsetWidth || 110) / 2 + 12; x = Math.min(W - hw, Math.max(hw, x)); el.classList.remove('edge'); el.style.setProperty('--a', '90deg'); el.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`; }
     else {
       let dx = x - W / 2, dy = y - Ht / 2; if (behind) { dx = -dx; dy = Math.abs(dy) + Ht; }
-      const hw = (el.offsetWidth || 110) / 2 + 10, f = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - 185 : Ht / 2 - 130) / Math.abs(dy || 1e-3));
+      const hw = (el.offsetWidth || 110) / 2 + (PH ? 54 : 10), f = Math.min((W / 2 - hw) / Math.abs(dx || 1e-3), (dy < 0 ? Ht / 2 - (PH ? room.top + 72 : 185) : Ht / 2 - 130) / Math.abs(dy || 1e-3));
       el.classList.add('edge'); el.style.setProperty('--a', Math.atan2(dy, dx) * 180 / Math.PI + 'deg');
       el.style.transform = `translate(${(W / 2 + dx * f).toFixed(0)}px,${(Ht / 2 + dy * f).toFixed(0)}px) translate(-50%,-50%)`;
     }
@@ -1651,11 +1692,12 @@ function lmkPins() {
 }
 function screenOf(x, y, z) { _v.set(x, y, z).project(camera); return [(_v.x + 1) / 2 * innerWidth, (1 - _v.y) / 2 * innerHeight]; }
 function floatLabel(text, big, shout, cls) {
-  const now = performance.now(), ph = PORTRAIT(); if (!big && now - lastPin < (ph ? 260 : 150)) return; lastPin = now;   // fewer at once on a phone
+  const now = performance.now(), ph = PORTRAIT(), plain = !shout && !cls; if (PH && plain && (!big || now - lastPin < 320)) return;   // a phone names only the big things, one at a time
+  if (!big && now - lastPin < (ph ? 260 : 150)) return; lastPin = now; if (PH && !cls && (now < koTill || (plain && G.seek && !$('#seek').hidden))) return; if (PH && !cls) pinsEl.querySelectorAll(plain ? '.plain' : '.shout').forEach(e => e.remove());   // fewer at once on a phone
   while (pinsEl.childElementCount > (ph ? 3 : 6)) pinsEl.firstChild.remove();
   const [x, y] = screenOf(B.x, B.r * 2.1, B.z), el = document.createElement('div');
-  el.className = 'pin' + (big ? ' big' : '') + (shout ? ' shout' : '') + (cls ? ' ' + cls : ''); el.textContent = shout || cls ? text : '+ ' + text; el.style.left = (x + rnd(-30, 30)) + 'px'; el.style.top = (y + rnd(-6, 6)) + 'px';
-  pinsEl.appendChild(el); setTimeout(() => el.remove(), 1150);
+  el.className = 'pin' + (big ? ' big' : '') + (shout ? ' shout' : '') + (cls ? ' ' + cls : ''); el.textContent = shout || cls ? text : '+ ' + text; el.style.top = (y + rnd(-6, 6)) + 'px'; if (plain) el.classList.add('plain');
+  pinsEl.appendChild(el); pinX(el, x + rnd(-30, 30)); setTimeout(() => el.remove(), 1150);
 }
 
 /* ---------------- sparkles (TechDay style, solid colours) ---------------- */
@@ -1925,7 +1967,7 @@ const missPaint = (root, q) => { const cv = root.querySelector('canvas'); if (cv
 // the three pills under the HUD
 function missBar() {
   let bar = $('#missBar'); if (!bar) { bar = document.createElement('div'); bar.id = 'missBar'; bar.className = 'missBar'; document.body.appendChild(bar); }
-  bar.innerHTML = MS.list.map((q, i) => q.type === 'replica' ? `<button class="mpill t3 rep" data-i="${i}" aria-label=""><span class="msvg">${MI_ICON.sync}</span><b></b><i class="mbar"></i></button>`   // still syncing: a spinning icon and a bar that fills over 10 s
+  room.at = -9; bar.innerHTML = MS.list.map((q, i) => q.type === 'replica' ? `<button class="mpill t3 rep" data-i="${i}" aria-label=""><span class="msvg">${MI_ICON.sync}</span><b></b><i class="mbar"></i></button>`   // still syncing: a spinning icon and a bar that fills over 10 s
     : `<button class="mpill t${q.tier}" data-i="${i}" aria-label="">${missIcon(q, 22)}<b></b></button>`).join('');
   bar.querySelectorAll('.mpill').forEach(b => { const q = MS.list[+b.dataset.i]; missPaint(b, q); b.setAttribute('aria-label', q.text); missPill(q);
     b.onclick = e => { e.stopPropagation(); missTip(q, b); }; });
@@ -1941,7 +1983,7 @@ function missPill(q, pop) {
 function missTip(q, b) {
   let tip = $('#missTip'); if (!tip) { tip = document.createElement('div'); tip.id = 'missTip'; tip.className = 'missTip'; document.body.appendChild(tip); }
   tip.textContent = `${q.note && !q.quantum ? q.text + ': ' + lc1(q.note) : q.text} · ${q.done ? 'Đã xong' : q.fail ? (MISS_PEN[q.tier] ? `Trượt rồi · −${fmtBig(MISS_PEN[q.tier])} m` : q.type === 'vegan' || q.type === 'deploy' ? 'Trượt rồi' : 'Hết giờ') : q.quantum ? 'đã nuốt ? con' : `+${fmtBig(mB(q))} m${MISS_PEN[q.tier] ? ` · trượt −${fmtBig(MISS_PEN[q.tier])} m` : ''}`}`; tip.hidden = false;
-  const r = b.getBoundingClientRect(); tip.style.left = Math.min(innerWidth - 12, Math.max(12, r.left + r.width / 2)) + 'px'; tip.style.top = (r.bottom + 8) + 'px';
+  const r = b.getBoundingClientRect(); { const hw = tip.offsetWidth / 2 + 12; tip.style.left = Math.min(innerWidth - hw, Math.max(hw, r.left + r.width / 2)) + 'px'; } tip.style.top = (r.bottom + 8) + 'px';
   clearTimeout(tip._t); tip._t = setTimeout(() => { tip.hidden = true; }, 1800);
 }
 // the deal: three face-down cards fly out of a deck and turn over; then you pick (2 points: two easy, or one medium or hard)

@@ -214,7 +214,7 @@ function mpGulp(m) {
 function mpBoard() {
   let el = $('#mpBoard'); if (!el) { el = document.createElement('div'); el.id = 'mpBoard'; el.className = 'mpBoard'; document.body.appendChild(el); }
   el.hidden = G.mode !== 'play'; if (el.hidden) return;
-  const html = MP.balls.slice().sort((a, b) => b.rT - a.rT).map(e => `<div class="${e === B ? 'me' : ''}"><i style="background:${e.color}"></i><span>${e === B ? 'Bạn' : mpEsc(e.name)}</span><b>${mpM(e.rT)}</b></div>`).join(''); if (el._h !== html) el.innerHTML = el._h = html;
+  const html = MP.balls.slice().sort((a, b) => b.rT - a.rT).map(e => `<div class="${e === B ? 'me' : ''}"><i style="background:${e.color}"></i><span>${e === B ? 'Bạn' : mpEsc(e.name)}</span><b>${PH ? fmtM(e.rT).slice(0, -2) : mpM(e.rT)}</b></div>`).join(''); if (el._h !== html) el.innerHTML = el._h = html;
 }
 
 /* ---- screens ---- */
