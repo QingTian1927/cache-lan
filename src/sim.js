@@ -386,6 +386,8 @@ const growK = e => GROW * Math.min(1, Math.pow(Math.max(1, e.rT), -.6));
 
 // what happens when a rival and you touch, by how big it is next to you
 
+// multiplayer only: what somebody well behind the leader (`top`) swallows counts for more, up to 60 % at 2.5x smaller
+const catchUp = (r, top) => 1 + .6 * Math.min(1, Math.max(0, (top / r - 1.25) / 1.25));
 const BITE_Q = 1.25, SWALLOW_Q = 1.6, GRACE = 10;   // no swallowing in the first 10 seconds
 
-if (typeof module !== 'undefined') module.exports = {KINDS, R0, EAT, GROW, M_PER_R, S, NC, L, H, EDGE, CS, hkey, cellX, rnd, pick, cid, inG, N4, genLayout, cityPlan, nextCell, placeCar, growK, BITE_Q, SWALLOW_Q, GRACE};
+if (typeof module !== 'undefined') module.exports = {KINDS, R0, EAT, GROW, M_PER_R, S, NC, L, H, EDGE, CS, hkey, cellX, rnd, pick, cid, inG, N4, genLayout, cityPlan, nextCell, placeCar, growK, catchUp, BITE_Q, SWALLOW_Q, GRACE};

@@ -58,8 +58,17 @@ Chơi hết một ván 60 giây (không bị nuốt) là mở khoá vĩnh viễn
 Nút "Chơi cùng bạn bè" ở màn chính. Tối đa 4 người chung một thành phố, ván 2 phút, ghế trống do máy chơi.
 
 - **Vào phòng:** tạo phòng rồi gửi mã 4 chữ, mã QR hoặc link; hoặc ghép ngẫu nhiên (tự bắt đầu sau 15 giây).
-- **Khi chạm nhau:** to hơn từ 1,6 lần thì nuốt, từ 1,25 lần thì cắn, còn lại thì dội ra. Lướt né được cắn, không né được nuốt. 10 giây đầu không ai bị nuốt.
-- **Bị nuốt:** mất 40% kích thước, hồi sinh sau 3 giây ở chỗ khác, rồi 3 giây không ai làm gì được.
+- **Khi chạm nhau** (10 giây đầu không ai bị nuốt):
+
+  | Chênh lệch | Chuyện gì xảy ra |
+  |---|---|
+  | từ 1,6 lần | Người to nuốt người nhỏ. Lướt không né được. |
+  | 1,25 – 1,6 lần | Người to cắn người nhỏ. Người nhỏ đang lướt thì né được, và **cắn ngược** nếu người to không lướt. |
+  | dưới 1,25 lần | Ai đang lướt thì cắn người không lướt. Cùng lướt hoặc cùng không thì dội ra. |
+
+- **Bị cắn:** mất 12% (10% nếu bị cắn ngược), 1,5 giây không bị cắn tiếp và 4 giây không bị nuốt. Người cắn lớn thêm theo miếng cắn, bóng nhỏ cắn bóng to thì lớn nhanh hơn.
+- **Bị nuốt:** mất 30% (chênh từ 2,2 lần là 22%, từ 3 lần là 15%), hồi sinh sau 3 giây ở chỗ khác, rồi 3 giây không ai làm gì được. Bị cùng một người nuốt lại trong 30 giây thì chỉ mất một nửa, và người đó được 30% phần thưởng.
+- **Đuổi kịp:** ai nhỏ hơn người dẫn đầu quá 1,25 lần thì ăn đồ lớn nhanh hơn, tối đa 60% khi nhỏ hơn 2,5 lần.
 - **Nhiệm vụ** có như chơi một mình. Không có câu hỏi thưởng và tạm dừng.
 - **Rớt mạng** thì tự nối lại trong 20 giây, máy lái bóng thay trong lúc đó.
 

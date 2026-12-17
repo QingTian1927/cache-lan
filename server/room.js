@@ -5,9 +5,9 @@
    Who decides what: each phone moves its own ball and says what it swallowed; the room checks the claim (is it still there?
    small enough? close enough? is the ball moving at a possible speed?), and alone decides sizes, bites, who swallows whom,
    bots, traffic and what grows back. */
-const {R0, EAT, GROW, M_PER_R, CS, S, EDGE, H, hkey, cellX, rnd, pick, growK, nextCell, placeCar, BITE_Q, SWALLOW_Q, GRACE} = require('../src/sim.js');
+const {R0, EAT, GROW, M_PER_R, CS, S, EDGE, H, hkey, cellX, rnd, pick, growK, catchUp, nextCell, placeCar, BITE_Q, SWALLOW_Q, GRACE} = require('../src/sim.js');
 const {KIND_LIST, getCity, readCity} = require('./city.js');
-const HZ = 15, SEATS = 4, DUR = +process.env.MP_DUR || 120, DEAL_T = 18, COUNT_T = 3, END_T = 1.3, DEAD_T = 3, SAFE_T = 3, LOSE = .4, GONE_T = 20, PUBLIC_WAIT = 15;
+const HZ = 15, SEATS = 4, DUR = +process.env.MP_DUR || 120, DEAL_T = 18, COUNT_T = 3, END_T = 1.3, DEAD_T = 3, SAFE_T = 3, SHIELD_T = 4, AGAIN_T = 30, GONE_T = 20, PUBLIC_WAIT = 15;
 const REGROW_FROM = 10 / M_PER_R, BIG = 10 / M_PER_R;
 const BOTS = ['Cache Hồng', 'Cache Xanh', 'Cache Vàng', 'Cache Lá'], BOT_BAND = [.8, .9, 1.05, 1.2];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), maxV = r => 2.4 + r * 1.55;
@@ -53,12 +53,12 @@ class Room {
     this.hash = new Map(); for (let i = 0; i < n0 + n1; i++) { const k = hkey(Math.floor(c.x[i] / CS), Math.floor(c.z[i] / CS)); (this.hash.get(k) || this.hash.set(k, []).get(k)).push(i); }
     this.walk0 = n0; this.car0 = n0 + n1;
     this.cars = c.head.cars.map((m, k) => { const id = this.car0 + k, o = {id, s: c.s[id], x: 0, z: 0, ry: 0, mov: {...m, to: nextCell(m.cell, m.from, c.road), wait: 0, ghost: 0, cur: m.sp}}; placeCar(o); return o; });
-    this.gone = []; this.eats = []; this.grown = []; this.regrowAcc = 0; this.clock = 0; this.tickN = 0; this.hits = new Map();
+    this.gone = []; this.eats = []; this.grown = []; this.regrowAcc = 0; this.clock = 0; this.tickN = 0; this.hits = new Map(); this.ate = new Map();
     const at = [];
     this.seats = this.seats.map((p, slot) => {
       p = p || {slot, name: BOTS[slot], bot: true, send: null, away: 0};
       const [x, z] = at.length ? this.roadSpot(at.map(([a, b]) => [a, b, 22])) : c.head.start; at.push([x, z]);
-      p.ball = {slot, x, z, vx: 0, vz: 0, r: R0, rs: R0, life: 1, dead: 0, inv: 0, dash: false, fever: false, eaten: 0, swallows: 0, deaths: 0, ack: 0, nack: [], budget: 3, think: 0, goal: null, stuck: 0, bonus: 0, seen: 0};
+      p.ball = {slot, x, z, vx: 0, vz: 0, r: R0, rs: R0, life: 1, dead: 0, inv: 0, shield: 0, dash: false, dashT: 0, fever: false, eaten: 0, swallows: 0, deaths: 0, ack: 0, nack: [], budget: 3, think: 0, goal: null, stuck: 0, bonus: 0, seen: 0};
       return p;
     });
     this.state = 'deal'; this.left = DEAL_T; this.auto = 0; this.roster();
@@ -81,7 +81,7 @@ class Room {
      u8 n, then n things: u16 id, or 65535 and u16 share of its size it lost in a crash (1/10000) */
   move(p, buf) {
     const b = p.ball; if (this.state !== 'play' || !b || buf.length < 11 || buf[0] !== 1 || buf[1] !== b.life || b.dead > 0) return;
-    b.seen = this.clock; b.dash = !!(buf[2] & 1); b.fever = !!(buf[2] & 2);
+    b.seen = this.clock; b.dash = !!(buf[2] & 1); if (b.dash) b.dashT = this.clock + .15; b.fever = !!(buf[2] & 2);
     const lim = EDGE - b.r * .5, x = clamp(buf.readInt16LE(3) / 500, -lim, lim), z = clamp(buf.readInt16LE(5) / 500, -lim, lim), d = Math.hypot(x - b.x, z - b.z);
     if (d > b.budget) { if (!b.fixAt || this.clock - b.fixAt > .3) { b.fixAt = this.clock; p.send({t: 'fix', x: b.x, z: b.z}); } }
     else { b.budget -= d; b.x = x; b.z = z; }
@@ -93,6 +93,7 @@ class Room {
     }
     b.ack = buf.readUInt16LE(7);
   }
+  top() { return Math.max(...this.seats.map(q => q.ball.r)); }
   tryEat(p, id, claim) {
     const c = this.city, b = p.ball; if (!c.alive[id]) return false; const s = c.s[id];
     if (s > b.r * EAT * (claim ? 1.1 : 1) + (claim ? .01 : 0)) return false;
@@ -100,7 +101,7 @@ class Room {
       const reach = b.r * 3.6 + s + 4 + (id >= this.walk0 ? 4 : 0), car = id >= this.car0 ? this.cars[id - this.car0] : null;
       if (Math.hypot((car ? car.x : c.x[id]) - b.x, (car ? car.z : c.z[id]) - b.z) > reach) return false;
     }
-    c.alive[id] = 0; b.r = Math.sqrt(b.r * b.r + growK({rT: b.r}) * s * s); b.eaten++; this.eats.push(id, p.slot);
+    c.alive[id] = 0; b.r = Math.sqrt(b.r * b.r + growK({rT: b.r}) * catchUp(b.r, this.top()) * s * s); b.eaten++; this.eats.push(id, p.slot);
     if (!KIND_LIST[c.kind[id]].landmark) this.gone.push(id); return true;
   }
 
@@ -121,8 +122,8 @@ class Room {
       return;
     }
     this.tickN++; this.clock += dt; this.left -= dt;
-    for (const p of this.seats) { const b = p.ball; b.inv = Math.max(0, b.inv - dt); b.budget = Math.min(b.budget + (maxV(b.r) * 3.1 + 1) * dt * 1.15, 2 + maxV(b.r) * 1.6);
-      if (b.dead > 0) { if ((b.dead -= dt) <= 0) this.respawn(p); } else if (!p.send || this.clock - Math.max(b.seen, 1) > 2.5) this.steer(p, dt); }   // nobody at the wheel, or a phone gone quiet (screen off): a bot steers
+    for (const p of this.seats) { const b = p.ball; b.inv = Math.max(0, b.inv - dt); b.shield = Math.max(0, b.shield - dt); b.budget = Math.min(b.budget + (maxV(b.r) * 3.1 + 1) * dt * 1.15, 2 + maxV(b.r) * 1.6);
+      if (b.dead > 0) { if ((b.dead -= dt) <= 0) this.respawn(p); } else if (!p.send || this.clock - Math.max(b.seen, 1) > 2.5) { b.dash = false; this.steer(p, dt); } }   // nobody at the wheel, or a phone gone quiet (screen off): a bot steers
     this.drive(dt); this.meet(); this.regrow(dt); this.broadcast();
     if (this.left <= 0) { this.state = 'end'; this.left = END_T; this.all({t: 'time'}); }   // a moment for the phones to send in their mission bonus
   }
@@ -133,24 +134,34 @@ class Room {
   }
   respawn(p) {
     const b = p.ball, [x, z] = this.roadSpot(this.seats.filter(q => q !== p && !(q.ball.dead > 0)).map(({ball: q}) => [q.x, q.z, 14 + q.r * 4]));
-    Object.assign(b, {x, z, vx: 0, vz: 0, dead: 0, inv: SAFE_T, life: (b.life + 1) & 255, budget: 3, goal: null, think: 0}); this.all({t: 'spawn', s: p.slot, x, z, r: b.r, life: b.life});
+    Object.assign(b, {x, z, vx: 0, vz: 0, dead: 0, inv: SAFE_T, shield: 0, dash: false, dashT: 0, life: (b.life + 1) & 255, budget: 3, goal: null, think: 0}); this.all({t: 'spawn', s: p.slot, x, z, r: b.r, life: b.life});
   }
 
-  /* balls: the bigger one swallows (1.6x), bites (1.25x), or they knock each other away */
+  /* Two balls touch. Fighting should pay, and losing a fight should not end your game:
+     1.6x bigger  swallows the other, who loses less the further behind they were, and half as much when it is the same one again
+     1.25x bigger bites the other; but a smaller one who comes in with a dash bites back
+     about even   whoever is dashing bites the one who is not (both or neither: they just bounce)
+     A bite takes 12 % (10 % from a bigger ball), and then nobody can swallow the bitten one for a few seconds. */
   meet() {
-    const L = this.seats.filter(p => !(p.ball.dead > 0));
+    const L = this.seats.filter(p => !(p.ball.dead > 0)), now = this.clock, dashing = b => b.dash || now < b.dashT;
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
       let p = L[i], q = L[j]; if (p.ball.r < q.ball.r) [p, q] = [q, p]; const a = p.ball, b = q.ball;   // a is the bigger one
       if (a.dead > 0 || b.dead > 0) continue; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), rr = (a.r + b.r) * .92; if (d > rr) continue;
       const k = a.r / b.r, key = Math.min(p.slot, q.slot) * 4 + Math.max(p.slot, q.slot);
-      if (k >= SWALLOW_Q && b.inv <= 0 && this.clock > GRACE) {
-        a.r = Math.sqrt(a.r * a.r + growK({rT: a.r}) * b.r * b.r * 1.6); a.swallows++; b.deaths++; b.dead = DEAD_T; b.r = Math.max(R0, b.r * (1 - LOSE)); b.goal = null;
+      if (k >= SWALLOW_Q && b.inv <= 0 && b.shield <= 0 && now > GRACE) {
+        const who = p.slot * 4 + q.slot, again = now - (this.ate.get(who) ?? -99) < AGAIN_T, lose = (k >= 3 ? .15 : k >= 2.2 ? .22 : .3) * (again ? .5 : 1); this.ate.set(who, now);
+        a.r = Math.sqrt(a.r * a.r + growK({rT: a.r}) * b.r * b.r * 1.6 * (again ? .3 : 1)); a.swallows++; b.deaths++; b.dead = DEAD_T; b.r = Math.max(R0, b.r * (1 - lose)); b.goal = null;
         this.all({t: 'gulp', by: p.slot, s: q.slot, r: b.r}); continue;
       }
-      if (this.clock - (this.hits.get(key) ?? -9) < .45) continue; this.hits.set(key, this.clock);
-      const bite = k >= BITE_Q && b.inv <= 0 && !b.dash && this.clock > 3;
-      if (bite) { const was = b.r; b.r = Math.max(R0, b.r * (1 - (b.r < BIG ? rnd(.08, .12) : rnd(.15, .2)))); a.r += (was - b.r) * .4; b.inv = 1.5; if (!q.send) { b.goal = {flee: p}; b.think = 1.5; } }
-      const nx = d > .01 ? dx / d : 1, nz = d > .01 ? dz / d : 0; this.all({t: bite ? 'bite' : 'bump', by: p.slot, s: q.slot, nx: +nx.toFixed(2), nz: +nz.toFixed(2)});
+      if (now - (this.hits.get(key) ?? -9) < .45) continue; this.hits.set(key, now);
+      let w = null, how = ''; const da = dashing(a), db = dashing(b);   // who bites
+      if (now > 3) { if (k >= BITE_Q) { if (!db) w = p; else if (!da && k < SWALLOW_Q) { w = q; how = 'back'; } } else if (da !== db) { w = da ? p : q; how = 'duel'; } }
+      const l = w === p ? q : p; if (w && l.ball.inv > 0) w = null;
+      if (w) {
+        const x = w.ball, y = l.ball, was = y.r; y.r = Math.max(R0, was * (1 - (x.r < was ? .1 : .12))); x.r = Math.min(x.r * 1.15, Math.sqrt(x.r * x.r + .6 * (was * was - y.r * y.r)));   // (the same mouthful means more to a small ball)
+        y.inv = 1.5; y.shield = SHIELD_T; if (!l.send) { y.goal = {flee: w}; y.think = 1.5; }
+      }
+      const nx = d > .01 ? dx / d : 1, nz = d > .01 ? dz / d : 0, f = w === q ? -1 : 1, m = {t: w ? 'bite' : 'bump', by: (w || p).slot, s: (w ? l : q).slot, nx: +(nx * f).toFixed(2), nz: +(nz * f).toFixed(2)}; if (how) m.how = how; this.all(m);
       if (!p.send) { const v = (3 + b.r) * b.r / (a.r + b.r) * 2; a.vx -= nx * v; a.vz -= nz * v; } if (!q.send) { const v = (3 + a.r) * a.r / (a.r + b.r) * 2; b.vx += nx * v; b.vz += nz * v; }
       a.budget += 3 + a.r; b.budget += 3 + b.r;
     }
@@ -162,7 +173,7 @@ class Room {
     if (Math.hypot(b.vx, b.vz) < .4) { if ((b.stuck += dt) > .8) { b.stuck = 0; b.think = 1.2; b.goal = {x: b.x + rnd(-8, 8), z: b.z + rnd(-8, 8)}; } } else b.stuck = 0;
     if (b.think <= 0 || !b.goal) {
       b.think = rnd(.35, .6); b.goal = null; let fear = null, fd = 1e9, prey = null, pd = 1e9;
-      for (const q of this.seats) { if (q === p || q.ball.dead > 0) continue; const o = q.ball, d = Math.hypot(o.x - b.x, o.z - b.z) - o.r - b.r; if (o.r > b.r * BITE_Q && d < 3 + o.r * 2 && d < fd) { fd = d; fear = q; } if (b.r > o.r * SWALLOW_Q && o.inv <= 0 && d < 5 + b.r * 2 && d < pd) { pd = d; prey = q; } }
+      for (const q of this.seats) { if (q === p || q.ball.dead > 0) continue; const o = q.ball, d = Math.hypot(o.x - b.x, o.z - b.z) - o.r - b.r; if (o.r > b.r * BITE_Q && d < 3 + o.r * 2 && d < fd) { fd = d; fear = q; } if (b.r > o.r * SWALLOW_Q && o.inv <= 0 && o.shield <= 0 && d < 5 + b.r * 2 && d < pd) { pd = d; prey = q; } }
       if (fear) b.goal = {flee: fear}; else if (prey && Math.random() < .6) b.goal = {hunt: prey};
       else { let bs = -1, best = -1; const R = 6 + Math.min(b.r, 3) * 3; this.forNear(b.x, b.z, R, i => { const s = c.s[i]; if (!c.alive[i] || s > b.r * EAT || KIND_LIST[c.kind[i]].landmark) return; const sc = (s * s + .002) / (Math.hypot(c.x[i] - b.x, c.z[i] - b.z) + .5); if (sc > bs) { bs = sc; best = i; } });
         b.goal = best >= 0 ? {id: best} : {x: rnd(-H, H) * .9, z: rnd(-H, H) * .9}; }
@@ -207,12 +218,12 @@ class Room {
     }
   }
 
-  /* u8 2, u16 ack, u8 n + n x u16 refused | u32 ms, u8 balls: slot u8, flags u8 (1 gone, 2 safe, 4 dash, 8 frenzy), x, z i16, size u16 (1/5000)
+  /* u8 2, u16 ack, u8 n + n x u16 refused | u32 ms, u8 balls: slot u8, flags u8 (1 gone, 2 safe, 4 dash, 8 frenzy, 16 cannot be swallowed), x, z i16, size u16 (1/5000)
      | u16 n: swallowed id u16 + by u8 | u16 n: grown back id u16 | u8 n: car no. u8, x, z i16, turn u8 (every other tick) */
   broadcast() {
     const c = this.city, cars = this.tickN % 2 ? this.cars.filter(o => c.alive[o.id]) : [], nE = this.eats.length / 2, b = Buffer.alloc(5 + SEATS * 8 + 2 + nE * 3 + 2 + this.grown.length * 2 + 1 + cars.length * 6); let o = 0;
     b.writeUInt32LE(Math.round(this.clock * 1000), o); o += 4; b[o++] = SEATS;
-    for (const {slot, ball: q} of this.seats) { b[o] = slot; b[o + 1] = (q.dead > 0 ? 1 : 0) | (q.inv > 0 ? 2 : 0) | (q.dash ? 4 : 0) | (q.fever ? 8 : 0); b.writeInt16LE(Math.round(q.x * 500), o + 2); b.writeInt16LE(Math.round(q.z * 500), o + 4); b.writeUInt16LE(Math.min(65535, Math.round(q.r * 5000)), o + 6); o += 8; }
+    for (const {slot, ball: q} of this.seats) { b[o] = slot; b[o + 1] = (q.dead > 0 ? 1 : 0) | (q.inv > 0 ? 2 : 0) | (q.dash ? 4 : 0) | (q.fever ? 8 : 0) | (q.shield > 0 ? 16 : 0); b.writeInt16LE(Math.round(q.x * 500), o + 2); b.writeInt16LE(Math.round(q.z * 500), o + 4); b.writeUInt16LE(Math.min(65535, Math.round(q.r * 5000)), o + 6); o += 8; }
     b.writeUInt16LE(nE, o); o += 2; for (let i = 0; i < this.eats.length; i += 2) { b.writeUInt16LE(this.eats[i], o); b[o + 2] = this.eats[i + 1]; o += 3; }
     b.writeUInt16LE(this.grown.length, o); o += 2; for (const i of this.grown) { b.writeUInt16LE(i, o); o += 2; }
     b[o++] = cars.length; for (const q of cars) { b[o] = q.id - this.car0; b.writeInt16LE(Math.round(q.x * 500), o + 1); b.writeInt16LE(Math.round(q.z * 500), o + 3); b[o + 5] = Math.round((q.ry / (Math.PI * 2) % 1 + 1) % 1 * 256) & 255; o += 6; }

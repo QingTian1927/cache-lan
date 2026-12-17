@@ -751,8 +751,8 @@ const RIVAL_BAND = [.6, .75, 1.55, 1.85];   // two to hunt; Cache Tím bites, Ca
 // Tím and Lá stay above you early, but their ceiling sinks as you grow: from ~24 m a good player can eat every cache
 const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat it
 const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
-const canSwallow = rv => rv.r / B.r >= SWALLOW_Q;   // big enough to swallow you whole (Tím too, though it mostly just teases)
-const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
+const canSwallow = rv => rv.r / B.r >= SWALLOW_Q && !(MP.on && B.shield);   // big enough to swallow you whole (Tím too, though it mostly just teases)
+const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q && !rv.shield ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || B.shield ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
 function makeBall(color, dark) {
   const ballG = new THREE.Group(), rollG = new THREE.Group(); ballG.add(rollG); world.add(ballG);
   // a faceted sphere with a few white "data dots" so the rolling reads even before anything sticks
@@ -992,7 +992,7 @@ const VOICE_BY_LABEL = Object.fromEntries(Object.entries(VOICE).filter(([id]) =>
 function grow(e, s, label, cat) {
   e.eaten++; e.cats[cat] = (e.cats[cat] || 0) + 1;
   if (!e.biggest || s > e.biggest.s) e.biggest = {s, label};
-  e.rT = Math.sqrt(e.rT * e.rT + growK(e) * s * s);   // everyone grows by the same rule
+  e.rT = Math.sqrt(e.rT * e.rT + growK(e) * (MP.on ? catchUp(e.rT, MP.top) : 1) * s * s);   // everyone grows by the same rule
   if (!e.isPlayer) { e.rT = Math.min(e.rT, Math.max(e.r0 || .4, B.rT * bandOf(e.k) * 1.08)); if (e.pers === 'glutton') e.rT = Math.min(e.rT, LA_MAX); return; } // a rival never outgrows its band
   // combo: keep eating within a second; 25 in a row starts the frenzy
   B.combo = B.comboT > 0 ? B.combo + 1 : 1; B.comboT = comboWin(); B.maxCombo = Math.max(B.maxCombo || 0, B.combo); showCombo();
@@ -1575,6 +1575,7 @@ function hud() {
     const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, txt = `${rv.name} · ${fmtM(rv.rT)}`;
     if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
     rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
+    { const open = MP.on && rel === 'even' && !rv.safe; rv.tag.classList.toggle('bite', open && rv.r * BITE_Q <= B.r); rv.tag.classList.toggle('duel', open && rv.r * BITE_Q > B.r); }   // you bite it by touching / only with a dash
     rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
   }
   // the level-up pointer: above the target when it is on screen, on the screen edge pointing at it when it is not

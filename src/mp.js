@@ -97,9 +97,10 @@ function mpBytes(buf) {
   for (let k = 0; k < nk; k++, o += 2) { const x = city.byId[d.getUint16(o, true)]; if (x && !x.alive) mpBack(x); }
   const t = d.getUint32(o, true) / 1000, now = mpClock(), off = now - t; o += 4; MP.clock = t;
   MP.off = MP.off == null || off < MP.off || off > MP.off + 2 ? off : MP.off + (off - MP.off) * .02;   // the fastest message tells the time best
+  MP.top = 0; for (let n = d.getUint8(o), k = 0; k < n; k++) MP.top = Math.max(MP.top, d.getUint16(o + 7 + k * 8, true) / 5000);   // the biggest ball: the further behind it you are, the more things count
   for (let n = d.getUint8(o++); n > 0; n--, o += 8) {
-    const e = MP.balls[d.getUint8(o)]; if (!e) continue; const fl = d.getUint8(o + 1), r = d.getUint16(o + 6, true) / 5000; e.safe = !!(fl & 2);
-    if (e === B) { MP.ops = MP.ops.filter(p => (p.n - ack & 65535) < 32768 && p.n !== ack); B.srv = r; B.rT = MP.ops.reduce((v, p) => p.s ? Math.sqrt(v * v + growK({rT: v}) * p.s * p.s) : v * (1 - p.f), r); if (MP.dead) B.rT = r; }
+    const e = MP.balls[d.getUint8(o)]; if (!e) continue; const fl = d.getUint8(o + 1), r = d.getUint16(o + 6, true) / 5000; e.safe = !!(fl & 2); e.shield = !!(fl & 16);
+    if (e === B) { MP.ops = MP.ops.filter(p => (p.n - ack & 65535) < 32768 && p.n !== ack); B.srv = r; B.rT = MP.ops.reduce((v, p) => p.s ? Math.sqrt(v * v + growK({rT: v}) * catchUp(v, MP.top) * p.s * p.s) : v * (1 - p.f), r); if (MP.dead) B.rT = r; }
     else { e.rT = r; e.dash = fl & 4 ? .1 : 0; if (!(fl & 1) && !e.gone) { e.q.push([t, d.getInt16(o + 2, true) * MP_FACTOR, d.getInt16(o + 4, true) * MP_FACTOR]); if (e.q.length > 12) e.q.shift(); } }
   }
   for (let n = d.getUint16(o, true), q = (o += 2); n > 0; n--, o += 3) { const x = city.byId[d.getUint16(o, true)], k = d.getUint8(o + 2); if (!x || !x.alive) continue; if (k === MP.you) { x.alive = false; hideInst(x); } else mpTheirs(MP.balls[k], x); }
@@ -142,7 +143,7 @@ function mpBuild(buf, d) {
     if (k === MP.you) { B = e; return e; }
     e.tag = document.createElement('div'); e.tag.className = 'rtag'; e.tag.style.setProperty('--c', e.color); $('#tags').appendChild(e.tag); rivals.push(e); return e;
   });
-  Object.assign(B, {isPlayer: true, lastDrop: 0, bumpTip: true, bigTip: true, combo: 0, comboT: 0, fever: 0, dashCd: 0, srv: B.r}); MP.ops = []; MP.seq = 0; MP.life = MP.first[MP.you].life; MP.dead = 0; MP.off = null; MP.clock = 0; MP.sendT = 0;
+  Object.assign(B, {isPlayer: true, lastDrop: 0, bumpTip: true, bigTip: true, combo: 0, comboT: 0, fever: 0, dashCd: 0, srv: B.r}); MP.ops = []; MP.seq = 0; MP.top = 0; MP.life = MP.first[MP.you].life; MP.dead = 0; MP.off = null; MP.clock = 0; MP.sendT = 0;
   DUR = MP.dur; Object.assign(G, {t: DUR, lastSec: DUR + 1, mode: 'count', ended: 0, dead: null, tut: false, rivalsEaten: 0, quizM: 0, missM: 0, path: [], pathT: 0, slow: 0, seek: null, tapNudge: 0, fevers: 0, bites: 0, rage: 0, counters: 0, rageAt: 0, phewAt: -9, camD: camDist(), moved: 0, respawn: [], shake: 0, punch: 0});
   seek.on = false; seek.ended = 0; wallTip = false; collNew = 0; hudKey = ''; callEl.hidden = true; comboEl.hidden = true; endFever(); input.keys.clear(); $('#tags').hidden = false; $('#hud').classList.remove('off'); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
   updateCamera(0, true); hud(); missPick(); missDeal.close = null;
@@ -197,8 +198,8 @@ function mpHit(m) {
   if (!mine) { if (m.t === 'bite' && !b.gone) knockOff(b, 5); return; } if (B.gone) return;
   const o = a === B ? b : a, sg = a === B ? -1 : 1, v = (3 + o.r) * o.r / (o.r + B.r) * 2; B.vx += m.nx * sg * v; B.vz += m.nz * sg * v;
   if (m.t === 'bump') { fxBump(o, -m.nx * sg, -m.nz * sg); G.shake = Math.max(G.shake, .15); return; }
-  if (b === B) { G.bites++; B.inv = 1.5; fxBite(o, true); knockOff(B, B.r > 2 ? 14 : 8); sfx.bite(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2; callout('Bị cắn!', 'small', true); shoutAt(o.x, o.r * 2.2, o.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!'])); }
-  else { knockOff(o, 8); sfx.bite(); buzz(25); G.punch = .15; floatLabel('Cắn trúng ' + o.name + '!', true, true); }
+  if (b === B) { G.bites++; B.inv = 1.5; fxBite(o, true); knockOff(B, B.r > 2 ? 14 : 8); sfx.bite(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2; callout(m.how === 'back' ? 'Bị cắn ngược!' : 'Bị cắn!', 'small', true); floatLabel('4 giây không bị nuốt', true); shoutAt(o.x, o.r * 2.2, o.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!'])); }
+  else { knockOff(o, 8); sfx.bite(); buzz(25); G.punch = .15; floatLabel((m.how === 'back' ? 'Cắn ngược ' : 'Cắn trúng ') + o.name + '!', true, true); if (m.how === 'back') callout('CẮN NGƯỢC!', 'gold', true); }
 }
 function mpGulp(m) {
   const by = MP.balls[m.by], s = MP.balls[m.s]; if (!by || !s) return; s.gone = true; s.q = []; s.ballG.visible = false; s.blob.visible = false; if (s.tag) s.tag.hidden = true;
@@ -220,7 +221,7 @@ function mpBoard() {
 const mpRow = (c, name, note = '') => `<div class="mpSeat"><i style="background:${c}"></i><span>${name}</span>${note ? `<small>${note}</small>` : ''}</div>`;
 function mpMenu(err = '', code = '') {
   if (G.mode !== 'title') title();   // the city and the title behind it
-  panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Ai nuốt to nhất?</h2><p>Tối đa <b>4 người</b> chung một thành phố, <b>2 phút</b>. Bị nuốt thì nhỏ lại và hồi sinh sau 3 giây.</p>
+  panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Ai nuốt to nhất?</h2><p>Tối đa <b>4 người</b> chung một thành phố, <b>2 phút</b>. To hơn hẳn thì nuốt, to hơn chút thì cắn. <b>Lướt</b> trúng người ngang cỡ hoặc to hơn chút để cắn họ!</p>
     ${err ? `<div class="mpErr" role="alert">${mpEsc(err)}</div>` : ''}
     <label class="mpField"><span>Tên của bạn</span><input id="mpName" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Biệt danh, tối đa 16 ký tự"></label>
     <div class="mpJoin"><label class="mpField"><span>Mã phòng hoặc giải</span><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label><button class="go" id="mpIn" type="button">Vào phòng</button></div>

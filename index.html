@@ -220,6 +220,7 @@ body.fever .dash{background:var(--cyan);box-shadow:0 5px 0 #1f97cf}
 .rtag{position:absolute;left:0;top:0;padding:3px 9px;border-radius:99px;background:#fff;border:2.5px solid var(--c);color:var(--ink);font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 2px 0 rgba(0,0,0,.12)}
 .rtag.prey{background:var(--green);border-color:#fff;color:#fff}
 .rtag.prey::before{content:"ĂN ĐƯỢC · ";font-weight:900}
+.rtag.bite,.rtag.duel{background:#3f8fed;border-color:#fff;color:#fff}.rtag.bite::before{content:"CẮN! · ";font-weight:900}.rtag.duel::before{content:"LƯỚT CẮN · ";font-weight:900}
 .rtag.danger{background:var(--ink);border-color:var(--c);color:#fff}
 .rtag.danger::before{content:"NÉ! · ";font-weight:900;color:var(--gold)}
 .rtag.edge{opacity:.82;font-size:11px;padding:2px 7px}
@@ -994,9 +995,11 @@ const growK = e => GROW * Math.min(1, Math.pow(Math.max(1, e.rT), -.6));
 
 // what happens when a rival and you touch, by how big it is next to you
 
+// multiplayer only: what somebody well behind the leader (`top`) swallows counts for more, up to 60 % at 2.5x smaller
+const catchUp = (r, top) => 1 + .6 * Math.min(1, Math.max(0, (top / r - 1.25) / 1.25));
 const BITE_Q = 1.25, SWALLOW_Q = 1.6, GRACE = 10;   // no swallowing in the first 10 seconds
 
-if (typeof module !== 'undefined') module.exports = {KINDS, R0, EAT, GROW, M_PER_R, S, NC, L, H, EDGE, CS, hkey, cellX, rnd, pick, cid, inG, N4, genLayout, cityPlan, nextCell, placeCar, growK, BITE_Q, SWALLOW_Q, GRACE};
+if (typeof module !== 'undefined') module.exports = {KINDS, R0, EAT, GROW, M_PER_R, S, NC, L, H, EDGE, CS, hkey, cellX, rnd, pick, cid, inG, N4, genLayout, cityPlan, nextCell, placeCar, growK, catchUp, BITE_Q, SWALLOW_Q, GRACE};
 /* ============================================================================================
    CACHE LĂN — a Katamari-style booth game. A tiny pink Cache rolls through a low-poly MoMo City
    and swallows everything smaller than itself. 60 seconds, drag to roll, grow as big as you can.
@@ -1750,8 +1753,8 @@ const RIVAL_BAND = [.6, .75, 1.55, 1.85];   // two to hunt; Cache Tím bites, Ca
 // Tím and Lá stay above you early, but their ceiling sinks as you grow: from ~24 m a good player can eat every cache
 const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat it
 const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
-const canSwallow = rv => rv.r / B.r >= SWALLOW_Q;   // big enough to swallow you whole (Tím too, though it mostly just teases)
-const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
+const canSwallow = rv => rv.r / B.r >= SWALLOW_Q && !(MP.on && B.shield);   // big enough to swallow you whole (Tím too, though it mostly just teases)
+const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q && !rv.shield ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || B.shield ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
 function makeBall(color, dark) {
   const ballG = new THREE.Group(), rollG = new THREE.Group(); ballG.add(rollG); world.add(ballG);
   // a faceted sphere with a few white "data dots" so the rolling reads even before anything sticks
@@ -1991,7 +1994,7 @@ const VOICE_BY_LABEL = Object.fromEntries(Object.entries(VOICE).filter(([id]) =>
 function grow(e, s, label, cat) {
   e.eaten++; e.cats[cat] = (e.cats[cat] || 0) + 1;
   if (!e.biggest || s > e.biggest.s) e.biggest = {s, label};
-  e.rT = Math.sqrt(e.rT * e.rT + growK(e) * s * s);   // everyone grows by the same rule
+  e.rT = Math.sqrt(e.rT * e.rT + growK(e) * (MP.on ? catchUp(e.rT, MP.top) : 1) * s * s);   // everyone grows by the same rule
   if (!e.isPlayer) { e.rT = Math.min(e.rT, Math.max(e.r0 || .4, B.rT * bandOf(e.k) * 1.08)); if (e.pers === 'glutton') e.rT = Math.min(e.rT, LA_MAX); return; } // a rival never outgrows its band
   // combo: keep eating within a second; 25 in a row starts the frenzy
   B.combo = B.comboT > 0 ? B.combo + 1 : 1; B.comboT = comboWin(); B.maxCombo = Math.max(B.maxCombo || 0, B.combo); showCombo();
@@ -2574,6 +2577,7 @@ function hud() {
     const rel = relOf(rv), prey = rel === 'prey', deadly = canSwallow(rv), danger = rel === 'bite' && !deadly, txt = `${rv.name} · ${fmtM(rv.rT)}`;
     if (rv.tag._t !== txt) { rv.tag.textContent = txt; rv.tag._t = txt; }
     rv.tag.classList.toggle('prey', prey); rv.tag.classList.toggle('danger', danger); rv.tag.classList.toggle('deadly', deadly);
+    { const open = MP.on && rel === 'even' && !rv.safe; rv.tag.classList.toggle('bite', open && rv.r * BITE_Q <= B.r); rv.tag.classList.toggle('duel', open && rv.r * BITE_Q > B.r); }   // you bite it by touching / only with a dash
     rv.tag.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px) translate(-50%,-100%)`;
   }
   // the level-up pointer: above the target when it is on screen, on the screen edge pointing at it when it is not
@@ -4048,9 +4052,10 @@ function mpBytes(buf) {
   for (let k = 0; k < nk; k++, o += 2) { const x = city.byId[d.getUint16(o, true)]; if (x && !x.alive) mpBack(x); }
   const t = d.getUint32(o, true) / 1000, now = mpClock(), off = now - t; o += 4; MP.clock = t;
   MP.off = MP.off == null || off < MP.off || off > MP.off + 2 ? off : MP.off + (off - MP.off) * .02;   // the fastest message tells the time best
+  MP.top = 0; for (let n = d.getUint8(o), k = 0; k < n; k++) MP.top = Math.max(MP.top, d.getUint16(o + 7 + k * 8, true) / 5000);   // the biggest ball: the further behind it you are, the more things count
   for (let n = d.getUint8(o++); n > 0; n--, o += 8) {
-    const e = MP.balls[d.getUint8(o)]; if (!e) continue; const fl = d.getUint8(o + 1), r = d.getUint16(o + 6, true) / 5000; e.safe = !!(fl & 2);
-    if (e === B) { MP.ops = MP.ops.filter(p => (p.n - ack & 65535) < 32768 && p.n !== ack); B.srv = r; B.rT = MP.ops.reduce((v, p) => p.s ? Math.sqrt(v * v + growK({rT: v}) * p.s * p.s) : v * (1 - p.f), r); if (MP.dead) B.rT = r; }
+    const e = MP.balls[d.getUint8(o)]; if (!e) continue; const fl = d.getUint8(o + 1), r = d.getUint16(o + 6, true) / 5000; e.safe = !!(fl & 2); e.shield = !!(fl & 16);
+    if (e === B) { MP.ops = MP.ops.filter(p => (p.n - ack & 65535) < 32768 && p.n !== ack); B.srv = r; B.rT = MP.ops.reduce((v, p) => p.s ? Math.sqrt(v * v + growK({rT: v}) * catchUp(v, MP.top) * p.s * p.s) : v * (1 - p.f), r); if (MP.dead) B.rT = r; }
     else { e.rT = r; e.dash = fl & 4 ? .1 : 0; if (!(fl & 1) && !e.gone) { e.q.push([t, d.getInt16(o + 2, true) * MP_FACTOR, d.getInt16(o + 4, true) * MP_FACTOR]); if (e.q.length > 12) e.q.shift(); } }
   }
   for (let n = d.getUint16(o, true), q = (o += 2); n > 0; n--, o += 3) { const x = city.byId[d.getUint16(o, true)], k = d.getUint8(o + 2); if (!x || !x.alive) continue; if (k === MP.you) { x.alive = false; hideInst(x); } else mpTheirs(MP.balls[k], x); }
@@ -4093,7 +4098,7 @@ function mpBuild(buf, d) {
     if (k === MP.you) { B = e; return e; }
     e.tag = document.createElement('div'); e.tag.className = 'rtag'; e.tag.style.setProperty('--c', e.color); $('#tags').appendChild(e.tag); rivals.push(e); return e;
   });
-  Object.assign(B, {isPlayer: true, lastDrop: 0, bumpTip: true, bigTip: true, combo: 0, comboT: 0, fever: 0, dashCd: 0, srv: B.r}); MP.ops = []; MP.seq = 0; MP.life = MP.first[MP.you].life; MP.dead = 0; MP.off = null; MP.clock = 0; MP.sendT = 0;
+  Object.assign(B, {isPlayer: true, lastDrop: 0, bumpTip: true, bigTip: true, combo: 0, comboT: 0, fever: 0, dashCd: 0, srv: B.r}); MP.ops = []; MP.seq = 0; MP.top = 0; MP.life = MP.first[MP.you].life; MP.dead = 0; MP.off = null; MP.clock = 0; MP.sendT = 0;
   DUR = MP.dur; Object.assign(G, {t: DUR, lastSec: DUR + 1, mode: 'count', ended: 0, dead: null, tut: false, rivalsEaten: 0, quizM: 0, missM: 0, path: [], pathT: 0, slow: 0, seek: null, tapNudge: 0, fevers: 0, bites: 0, rage: 0, counters: 0, rageAt: 0, phewAt: -9, camD: camDist(), moved: 0, respawn: [], shake: 0, punch: 0});
   seek.on = false; seek.ended = 0; wallTip = false; collNew = 0; hudKey = ''; callEl.hidden = true; comboEl.hidden = true; endFever(); input.keys.clear(); $('#tags').hidden = false; $('#hud').classList.remove('off'); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
   updateCamera(0, true); hud(); missPick(); missDeal.close = null;
@@ -4148,8 +4153,8 @@ function mpHit(m) {
   if (!mine) { if (m.t === 'bite' && !b.gone) knockOff(b, 5); return; } if (B.gone) return;
   const o = a === B ? b : a, sg = a === B ? -1 : 1, v = (3 + o.r) * o.r / (o.r + B.r) * 2; B.vx += m.nx * sg * v; B.vz += m.nz * sg * v;
   if (m.t === 'bump') { fxBump(o, -m.nx * sg, -m.nz * sg); G.shake = Math.max(G.shake, .15); return; }
-  if (b === B) { G.bites++; B.inv = 1.5; fxBite(o, true); knockOff(B, B.r > 2 ? 14 : 8); sfx.bite(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2; callout('Bị cắn!', 'small', true); shoutAt(o.x, o.r * 2.2, o.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!'])); }
-  else { knockOff(o, 8); sfx.bite(); buzz(25); G.punch = .15; floatLabel('Cắn trúng ' + o.name + '!', true, true); }
+  if (b === B) { G.bites++; B.inv = 1.5; fxBite(o, true); knockOff(B, B.r > 2 ? 14 : 8); sfx.bite(); buzz([40, 30, 40]); G.shake = .35; G.punch = .2; callout(m.how === 'back' ? 'Bị cắn ngược!' : 'Bị cắn!', 'small', true); floatLabel('4 giây không bị nuốt', true); shoutAt(o.x, o.r * 2.2, o.z, pick(['Lêu lêu!', 'Ngon!', 'Hí hí!'])); }
+  else { knockOff(o, 8); sfx.bite(); buzz(25); G.punch = .15; floatLabel((m.how === 'back' ? 'Cắn ngược ' : 'Cắn trúng ') + o.name + '!', true, true); if (m.how === 'back') callout('CẮN NGƯỢC!', 'gold', true); }
 }
 function mpGulp(m) {
   const by = MP.balls[m.by], s = MP.balls[m.s]; if (!by || !s) return; s.gone = true; s.q = []; s.ballG.visible = false; s.blob.visible = false; if (s.tag) s.tag.hidden = true;
@@ -4171,7 +4176,7 @@ function mpBoard() {
 const mpRow = (c, name, note = '') => `<div class="mpSeat"><i style="background:${c}"></i><span>${name}</span>${note ? `<small>${note}</small>` : ''}</div>`;
 function mpMenu(err = '', code = '') {
   if (G.mode !== 'title') title();   // the city and the title behind it
-  panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Ai nuốt to nhất?</h2><p>Tối đa <b>4 người</b> chung một thành phố, <b>2 phút</b>. Bị nuốt thì nhỏ lại và hồi sinh sau 3 giây.</p>
+  panel(`<div class="kicker">CHƠI CÙNG BẠN BÈ</div><h2>Ai nuốt to nhất?</h2><p>Tối đa <b>4 người</b> chung một thành phố, <b>2 phút</b>. To hơn hẳn thì nuốt, to hơn chút thì cắn. <b>Lướt</b> trúng người ngang cỡ hoặc to hơn chút để cắn họ!</p>
     ${err ? `<div class="mpErr" role="alert">${mpEsc(err)}</div>` : ''}
     <label class="mpField"><span>Tên của bạn</span><input id="mpName" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Biệt danh, tối đa 16 ký tự"></label>
     <div class="mpJoin"><label class="mpField"><span>Mã phòng hoặc giải</span><input id="mpCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label><button class="go" id="mpIn" type="button">Vào phòng</button></div>
