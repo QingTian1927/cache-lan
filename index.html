@@ -3782,10 +3782,10 @@ function titleWhy(title, dead) {
   return cat ? `Nuốt ${B.cats[cat] || 0} ${cat}${top && top[0] === cat ? ', nhiều nhất ván này' : ''}` : '';
 }
 const slotHTML = (id, label) => `<div class="sm"${id ? ` id="${id}"` : ''}><div class="smBody"><div class="smTop"><i></i><i></i><i></i><b>${label}</b><i></i><i></i><i></i></div><div class="smWin"><i class="pl"></i><div class="slotWin"><div class="slotStrip"></div></div><i class="pl r"></i></div></div><div class="smLever"><i class="smBase"></i><i class="smStick"></i><i class="smKnob"></i></div></div>`;
-// the title popup: pull the lever (or wait 30 s), watch it land, then it sits on the results as a plain badge
-function titleShow(title, after, why = '') {
+// the title popup, on a player's very first game only (after that just the badge): pull the lever (or wait 30 s), watch it land, then it sits on the results as a plain badge
+function titleShow(title, after, why = '', reel = true) {
   const badge = () => { const b = $('#tBadge'); if (b) { b.textContent = title; b.title = why; b.hidden = false; b.classList.add('pop'); } after && after(); };
-  if (CALM || window.__autoDeal) { badge(); return; }
+  if (!reel || CALM || window.__autoDeal && !window.__reel) { badge(); return; }
   const ov = document.createElement('div'); ov.className = 'tOv';
   ov.innerHTML = `<b class="tK">Danh hiệu ván này</b>${slotHTML('', '✦ Danh hiệu ✦')}<p class="tWhy"></p><small class="tNote">Chạm vào máy để quay · tự quay sau <b>30</b> giây</small>`;
   document.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add('in'));
@@ -3821,6 +3821,7 @@ function results() {
   $('#tags').hidden = true;
   missScore();
   const m = Math.round((B.rT * M_PER_R + (G.dead ? 0 : (G.quizM || 0) + G.missM)) * 10) / 10, dead = !!G.dead, rank = dead ? 'D' : rankOf(m), best = store.get('best', 0), rec = !dead && m > best;
+  const reel = !store.get('titled', false) && !best; store.set('titled', true);   // (a best size from before this rule: not new here)
   if (rec) { store.set('best', m); store.set('bestN', B.eaten); }
   const exNew = !dead && !store.get('explore', false); if (exNew) store.set('explore', true);   // playing one game to the end unlocks the explore mode
   let elig = store.get('elig', null);
@@ -3848,7 +3849,7 @@ function results() {
   $('#again').onclick = startGame; $('#home').onclick = () => { endCineCleanup(); buildCity(); resetBalls(); title(); };
   wireGift(); lbResults();
   G.share = {m, rank, line: dead ? `Bị ${G.dead.name} nuốt mất rồi!` : line, eaten: B.eaten, combo: B.maxCombo || 0, biggest: B.biggest ? B.biggest.label : '', dead, title: runT};
-  setTimeout(() => titleShow(runT, openBoxes, why), CALM ? 0 : 900);   // after the rank letter has landed: the title popup, then the cat boxes open
+  setTimeout(() => titleShow(runT, openBoxes, why, reel), CALM ? 0 : 900);   // after the rank letter has landed: the title popup, then the cat boxes open
   $('#cardBtn').onclick = shareOpen;
   // the size counts up from zero, then the rank letter slams down
   { const el = $('#resM'), t0 = performance.now(), D = CALM ? 1 : 750; const stepN = () => { const k = Math.min(1, (performance.now() - t0) / D), v = m * (1 - Math.pow(1 - k, 3)); if (!el.isConnected) return; el.textContent = fmtBig(Math.round(v * 10) / 10) + ' m'; if (k < 1) { requestAnimationFrame(stepN); if (Math.random() < .3) tone(600 + 900 * k, .03, 'square', .02, 1); } else { tone(880, .12, 'triangle', .1, 1.5); } }; requestAnimationFrame(stepN); }
