@@ -89,6 +89,7 @@ Trong bản trên claude.ai không có nút này, vì ở đó không được n
 Một bảng global cho chế độ chơi một mình, mỗi người giữ ván tốt nhất. Ván bị nuốt không tính. Bằng điểm thì ai đạt trước đứng trên.
 
 - Game chỉ gửi điểm sau khi người chơi tự nhập tên và bấm "Lên bảng". Từ đó kỷ lục mới tự gửi; mất mạng thì lần mở game sau gửi lại.
+- Không trùng tên: tên đã có người dùng thì phải chọn tên khác (không phân biệt hoa thường và dấu cách). Game không có đăng nhập, mỗi trình duyệt tính là một người.
 - Người chơi đổi tên hoặc tự xoá mình khỏi bảng được ở màn Bảng xếp hạng.
 - Dữ liệu nằm trên Supabase. Cài đặt: dán cả file `db/leaderboard.sql` vào **SQL Editor** rồi bấm **Run**. Địa chỉ và khoá công khai nằm đầu `src/board.js`.
 - Xoá tên xấu hoặc điểm gian lận: **Table Editor → scores** trên Supabase, xoá dòng đó.

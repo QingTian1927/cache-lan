@@ -41,12 +41,23 @@ create or replace function public.leaderboard(p_player uuid default null) return
     'above', (select json_build_object('name', r.name, 'm', r.m) from r, me where r.rank = me.rank - 1));
 $$;
 
--- one line per player: the best size stays, the name can change
+-- one line per player: the best size stays, the name can change, but not to one somebody else has (capitals and spaces do not make it another name).
+-- A line keeps the name it already has, so two that were the same before this rule go on working.
 create or replace function public.submit_score(p_player uuid, p_name text, p_m numeric, p_eaten int default 0) returns json language plpgsql volatile security definer set search_path = '' as $$
+declare n text := public.clean_name(p_name); was text;
 begin
   if p_player is null or p_m is null or not (p_m > 0 and p_m <= 60) then raise exception 'bad score'; end if;
   if not exists (select 1 from public.scores where player = p_player) and (select count(*) from public.scores where made > now() - interval '1 minute') >= 120 then raise exception 'too many new players'; end if;
-  insert into public.scores as s (player, name, m, eaten) values (p_player, public.clean_name(p_name), round(p_m, 1), least(greatest(coalesce(p_eaten, 0), 0), 20000))
+  select name into was from public.scores where player = p_player;
+  if was is distinct from n then
+    perform pg_advisory_xact_lock(20261227);   -- one at a time, or two people could take a name in the same moment
+    for k in 1..20 loop
+      exit when not exists (select 1 from public.scores where player <> p_player and lower(replace(name, ' ', '')) = lower(replace(n, ' ', '')));
+      if k = 20 then raise exception 'name taken'; end if;
+      n := public.clean_name(p_name);   -- (a made-up "Cache 123" comes out different each time)
+    end loop;
+  end if;
+  insert into public.scores as s (player, name, m, eaten) values (p_player, n, round(p_m, 1), least(greatest(coalesce(p_eaten, 0), 0), 20000))
   on conflict (player) do update set name = excluded.name, m = greatest(s.m, excluded.m),
     eaten = case when excluded.m > s.m then excluded.eaten else s.eaten end, at = case when excluded.m > s.m then now() else s.at end;
   return public.leaderboard(p_player);

@@ -4259,10 +4259,13 @@ function lbId() {   // a random id that stays on this phone: whoever has it can 
 }
 async function lbCall(fn, args) {
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), 12000);
-  try { const r = await fetch(`${lbUrl()}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: LB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(args), signal: ab.signal, cache: 'no-store'}); if (!r.ok) throw new Error('leaderboard ' + r.status); const s = await r.text(); return s ? JSON.parse(s) : null; } finally { clearTimeout(t); }
+  try { const r = await fetch(`${lbUrl()}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: LB_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(args), signal: ab.signal, cache: 'no-store'}); const s = await r.text(); if (!r.ok) { const e = new Error('leaderboard ' + r.status); e.taken = s.includes('name taken'); throw e; } return s ? JSON.parse(s) : null; } finally { clearTimeout(t); }
 }
 const lbWaiting = () => !!store.get('lbName', '') && store.get('best', 0) > store.get('lbSent', 0);
-async function lbSend() { const m = store.get('best', 0), d = await lbCall('submit_score', {p_player: lbId(), p_name: store.get('lbName', ''), p_m: m, p_eaten: store.get('bestN', 0)}); store.set('lbSent', m); if (d.me) store.set('lbName', d.me.name); return d; }
+async function lbSend() {
+  const m = store.get('best', 0), d = await lbCall('submit_score', {p_player: lbId(), p_name: store.get('lbName', ''), p_m: m, p_eaten: store.get('bestN', 0)}).catch(e => { if (e.taken) store.set('lbName', ''); throw e; });   // (the line was removed and somebody took the name since: ask again)
+  store.set('lbSent', m); if (d.me) store.set('lbName', d.me.name); return d;
+}
 const lbGet = () => lbWaiting() ? lbSend() : lbCall('leaderboard', {p_player: store.get('lbName', '') ? lbId() : null});
 const lbRow = (r, i, mine) => `<div class="${mine ? 'me' : ''}" style="--i:${Math.min(i, 12)}"><em>${r.rank}</em><span>${mpEsc(r.name)}${r.eaten ? `<small>${r.eaten} món</small>` : ''}</span><b>${fmtBig(r.m)} m</b></div>`;
 const lbRows = (d, n) => { const top = d.top.slice(0, n), out = d.me && !top.some(r => r.me); return `<div class="mpRank lbList">${top.map((r, i) => lbRow(r, i, r.me)).join('')}${out ? `${d.me.rank > n + 1 ? '<p class="lbGap" aria-hidden="true">…</p>' : ''}${lbRow(d.me, n, true)}` : ''}</div>`; };
@@ -4270,7 +4273,7 @@ const lbForm = label => `<form class="lbForm" id="lbForm"><label class="mpField"
 function lbWire(done) {   // the name form
   const f = $('#lbForm'), i = $('#lbName'); if (!f) return; i.value = store.get('lbName', '') || store.get('mpName', ''); ['keydown', 'keyup'].forEach(ev => i.addEventListener(ev, e => e.stopPropagation()));   // (typing must not steer the game)
   f.onsubmit = async e => { e.preventDefault(); const n = i.value.trim(), bt = f.querySelector('button'), was = store.get('lbName', ''); if (!n) { i.focus(); return; } bt.disabled = true; bt.textContent = 'Đang gửi…'; store.set('lbName', n);
-    try { done(await lbSend()); } catch (err) { store.set('lbName', was); if (!f.isConnected) return; bt.disabled = false; bt.textContent = 'Thử lại'; const p = f.nextElementSibling; p.textContent = 'Chưa gửi được. Kiểm tra mạng rồi thử lại nhé.'; } };
+    try { done(await lbSend()); } catch (err) { store.set('lbName', was); if (!f.isConnected) return; bt.disabled = false; bt.textContent = 'Thử lại'; const p = f.nextElementSibling; p.textContent = err.taken ? 'Tên này có người dùng rồi, bạn chọn tên khác nhé.' : 'Chưa gửi được. Kiểm tra mạng rồi thử lại nhé.'; if (err.taken) i.select(); } };
 }
 /* on the results screen: where your best game stands */
 const lbBlock = () => lbUrl() ? '<div class="lbBox" id="lbBox" hidden></div>' : '';
@@ -4279,8 +4282,9 @@ function lbResults() {
   const show = d => { if (!box.isConnected) return; if (!d.me) { box.hidden = true; return; } const gap = d.above ? Math.max(.1, Math.round((d.above.m - d.me.m) * 10 + 1) / 10) : 0;
     box.innerHTML = `<div class="lbHead"><span>Hạng <b>${d.me.rank}</b> trong ${d.total} người<small>${d.above ? `Thêm ${fmtBig(gap)} m nữa là vượt ${mpEsc(d.above.name)}` : 'Bạn đang dẫn đầu!'}</small></span><button class="linkbtn" id="lbMore" type="button">Xem bảng</button></div>`;
     $('#lbMore').onclick = () => { $('#lbMore').remove(); box.insertAdjacentHTML('beforeend', lbRows(d, 10)); }; };
-  if (!store.get('lbName', '')) { box.innerHTML = lbForm(`Đưa kỷ lục ${fmtBig(best)} m lên bảng xếp hạng`); lbWire(show); return; }
-  box.innerHTML = '<p class="lbNote" role="status">Đang xem thứ hạng…</p>'; lbGet().then(show).catch(() => { if (box.isConnected) box.innerHTML = `<p class="lbNote">${lbWaiting() ? 'Chưa gửi được điểm. Lần mở game tới sẽ tự gửi lại.' : 'Chưa xem được bảng xếp hạng.'}</p>`; });
+  const ask = () => { box.innerHTML = lbForm(`Đưa kỷ lục ${fmtBig(best)} m lên bảng xếp hạng`); lbWire(show); };
+  if (!store.get('lbName', '')) { ask(); return; }
+  box.innerHTML = '<p class="lbNote" role="status">Đang xem thứ hạng…</p>'; lbGet().then(show).catch(e => { if (!box.isConnected) return; if (e.taken) ask(); else box.innerHTML = `<p class="lbNote">${lbWaiting() ? 'Chưa gửi được điểm. Lần mở game tới sẽ tự gửi lại.' : 'Chưa xem được bảng xếp hạng.'}</p>`; });
 }
 /* the whole list, from the title screen */
 function lbPage() {
@@ -4290,7 +4294,7 @@ function lbPage() {
     lbWire(n => { if ($('#lbForm')) show(n); }); if (edit) { $('#lbForm').scrollIntoView({block: 'center'}); $('#lbName').focus(); }
     if ($('#lbRen')) $('#lbRen').onclick = () => show(d, true);
     if ($('#lbDel')) $('#lbDel').onclick = async () => { const b = $('#lbDel'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Bấm lần nữa để xoá'; return; } b.disabled = true; try { await lbCall('remove_score', {p_player: lbId()}); store.set('lbName', ''); store.set('lbSent', 0); if (b.isConnected) load(); } catch (e) { b.disabled = false; b.textContent = 'Chưa xoá được, thử lại'; } }; };
-  const load = () => { draw('<p id="lbLoad" role="status">Đang tải…</p>'); const el = $('#lbLoad'); lbGet().then(d => { if (el.isConnected) show(d); }).catch(() => { if (el.isConnected) el.textContent = 'Chưa tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.'; }); };
+  const load = () => { draw('<p id="lbLoad" role="status">Đang tải…</p>'); const el = $('#lbLoad'); lbGet().catch(e => { if (e.taken) return lbGet(); throw e; }).then(d => { if (el.isConnected) show(d); }).catch(() => { if (el.isConnected) el.textContent = 'Chưa tải được bảng xếp hạng. Kiểm tra mạng rồi thử lại nhé.'; }); };
   load();
 }
 function lbBoot() { if (lbUrl() && lbWaiting()) lbSend().catch(() => {}); }   // a record that could not be sent last time
