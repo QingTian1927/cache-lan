@@ -139,5 +139,7 @@
 {"id": "cycloR", "label": "Xích lô", "cat": "xe cộ", "s": 0.45, "h": 1.25},
 {"id": "walletM", "label": "Ví MoMo khổng lồ", "cat": "MoMo khổng lồ", "s": 2.3, "h": 5.2, "landmark": true},
 {"id": "pigM", "label": "Heo đất MoMo khổng lồ", "cat": "MoMo khổng lồ", "s": 2.5, "h": 5.3, "landmark": true},
-{"id": "klein", "label": "Lọ của Klein", "cat": "hội meme", "s": 0.15, "h": 0.5}
+{"id": "klein", "label": "Lọ của Klein", "cat": "hội meme", "s": 0.15, "h": 0.5},
+{"id": "theseus", "label": "Con tàu của Theseus", "cat": "hội meme", "s": 0.42, "h": 0.85},
+{"id": "mobius", "label": "Dải Möbius", "cat": "hội meme", "s": 0.24, "h": 0.64}
 ]

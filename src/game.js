@@ -136,7 +136,7 @@ kind('personY', 'Bạn áo vàng', 'bạn đi ké', .16, .56, personKit(P.yellow
 const VOICE = {
   memeMilkTea: ['Đừng làm đổ trân châu của tui!', 'Full topping đó nha!'], memeTiktok: ['Đang quay trend mà!', 'Cho lên xu hướng với!'], memeSleepy: ['Cho ngủ thêm 5 phút…', 'Zzz…'],
   memeShopping: ['Chốt đơn! Chốt đơn!', 'Freeship cho bạn nè!'], grandma: ['Cháu ơi chậm thôi!', 'Bà đi chợ mà!'],
-  catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Vừa sống vừa… meo!'], klein: ['Tớ không có bên trong đâu!', 'Đổ nước vào thì… chảy đi đâu?'],
+  catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Vừa sống vừa… meo!'], klein: ['Tớ không có bên trong đâu!', 'Đổ nước vào thì… chảy đi đâu?'], theseus: ['Thay hết ván rồi, vẫn là tớ chứ?', 'Ván mới thơm mùi gỗ!'], mobius: ['Tớ chỉ có một mặt!', 'Đi mãi vẫn về chỗ cũ!'],
   memeUncle: ['Uống trà đá không cháu?', 'Từ từ, bụng chú to lắm!'], memeDino: ['Graooo!', 'Khủng long cũng biết sợ!'], memeBanana: ['Chuối chưa chín đâu!', 'Đừng bóc tớ!'],
   memeSelfie: ['Khoan, cho chụp cái đã!', 'Góc này lên hình đẹp!'], memeGym: ['Tay to không sợ!', 'Để anh nâng thử xem!'], memeDeadline: ['Deadline dí sát rồi!', 'Sếp ơi em làm xong rồi!'], memeDab: ['Dab cái nhẹ!', 'Né đẹp chưa?'],
   dog: ['Gâu gâu!'], dogBlack: ['Gâu gâu!', 'Grừ…'], dogSpot: ['Gâu!'], dogCorgi: ['Gâu gâu!', 'Chân ngắn chạy không kịp!'], cat: ['Meo~', 'Méo!'], catBlack: ['Meo~'], catGrey: ['Méo!'],
@@ -464,6 +464,23 @@ kind('pigM', 'Heo đất MoMo khổng lồ', 'MoMo khổng lồ', 2.5, 5.3, () =
     Cyl(.03, .09, 0, .275, 0, glass, 10, 0, 0, .08), Cyl(.03, .1, 0, .37, 0, glass, 8), Tor(.07, .027, Math.PI, -.07, .42, 0, glass), Cyl(.027, .22, -.14, .31, 0, glass, 8),
     Tor(.045, .027, Math.PI / 2, -.095, .2, 0, glass, Math.PI), Ball(.03, .03, .03, -.098, .158, 0, deep),
     Ball(.022, .05, .014, .085, .15, .07, '#ffffff'), Ball(.01, .03, .008, .022, .37, .02, '#ffffff'), Rb(.006, .05, .07, .122, .11, 0, '#ff7aa8', .004)]); }
+// the Ship of Theseus: a little wooden ship on blocks, its planks old and new (is it still the same ship?). Swallowed, it is
+// built again where it stood, out of new planks
+{ const old = '#7a5232', mid = '#a8743f', nu = '#e0b77a', sail = '#fff6e6';
+  kind('theseus', 'Con tàu của Theseus', 'hội meme', .42, .85, () => [Rb(.08, .08, .1, -.22, .04, 0, P.grey, .01), Rb(.08, .08, .1, .22, .04, 0, P.grey, .01),
+    Rb(.8, .07, .26, 0, .115, 0, old, .02), Rb(.86, .07, .3, 0, .185, 0, nu, .02), Rb(.9, .07, .33, 0, .255, 0, mid, .02),
+    Rb(.32, .072, .333, -.2, .255, 0, nu, .02), Rb(.24, .072, .303, .24, .185, 0, old, .02),
+    Cyl(.03, .26, .47, .36, 0, mid, 6, 0, -.5), Ball(.045, .045, .045, .53, .48, 0, nu), Cyl(.03, .2, -.47, .34, 0, old, 6, 0, .6),
+    Cyl(.022, .55, 0, .55, 0, old, 6), Rb(.03, .3, .42, .02, .6, 0, sail, .02), Rb(.032, .06, .42, .02, .62, 0, P.pink, .01), Rb(.03, .05, .2, .02, .36, 0, nu, .01),
+    ...[-.24, -.08, .08, .24].flatMap(x => [Rb(.025, .025, .22, x, .21, .22, old, .006, 0, .5), Rb(.025, .025, .22, x, .21, -.22, nu, .006, 0, -.5)])]); }
+// a Möbius strip: a ribbon sculpture with one side only (half pink, half yellow, so you can follow the twist)
+{ const strip = (u0, u1) => { const R = .2, W = .1, N = 18, pos = [], idx = [];
+    for (let i = 0; i <= N; i++) { const u = u0 + (u1 - u0) * i / N; for (const v of [-W / 2, W / 2]) { const r = R + v * Math.cos(u / 2); pos.push(r * Math.cos(u), .4 + r * Math.sin(u), v * Math.sin(u / 2)); } }
+    for (let i = 0; i < N; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3, a, a + 1, a + 2, a + 1, a + 3, a + 2); }   // (both faces, so it shows from any side)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; };
+  const S = (u0, u1, c) => { const g = strip(u0, u1), p = part(g, c, [0, 0, 0], [0, 0, 0], [1, 1, 1]); g.dispose(); return p; };
+  kind('mobius', 'Dải Möbius', 'hội meme', .24, .64, () => [Cyl(.16, .08, 0, .04, 0, '#c9ccd6', 10), Cyl(.11, .03, 0, .095, 0, '#9aa0ab', 10), Cyl(.02, .12, 0, .16, 0, '#9aa0ab', 6),
+    S(0, Math.PI, P.pink), S(Math.PI, Math.PI * 2, P.yellow)]); }
 KINDS.walletM.landmark = KINDS.pigM.landmark = true;
 KINDS.primary.landmark = KINDS.momo.landmark = true;
 const KIND_LIST = Object.values(KINDS);
@@ -1026,6 +1043,7 @@ function eatObj(e, o) {
   stick(e, m, o.s, k.label, k.cat, new THREE.Vector3(o.x, o.y || 0, o.z), _wq.setFromAxisAngle(UPV, o.ry).clone(), k.h * o.sc, o.s >= .5);
   grow(e, o.s, k.label, k.cat); if (MP.on) mpAte(o);
   if (k.id === 'klein') { o.kn = 0; if (e.isPlayer && !MP.on) kleinKept(); }   // (grown back later, it slips out again)
+  if (e.isPlayer && !MP.on && (k.id === 'theseus' || k.id === 'mobius')) memeAte(o);
 }
 // a Klein bottle has no inside: it goes through the ball and pops out on the far side (a match leaves it alone: the server decides what is eaten)
 const KLEIN_SAY = ['Không có bên trong để chứa!', 'Lọ Klein tuột ra rồi!', 'Trong hay ngoài? Cả hai!', 'Chui vào… rồi chui ra!'];
@@ -1040,6 +1058,35 @@ function kleinSlip(o) {
 function kleinKept() {   // the third time: it stays
   floatLabel('Đã chứa được lọ Klein!', true, true);
   for (const q of MS.list) if (q.type === 'klein' && !q.done) missDone(q);
+}
+// the Ship of Theseus is built again where it stood, out of new planks, once you have rolled off its spot
+// the Möbius strip has one side: to go all the way round it, roll far away and come back to where you swallowed it
+const THESEUS = [];
+function memeAte(o) {
+  if (o.k.id === 'theseus') {
+    floatLabel(o.rebuilt ? 'Tàu ván mới… vẫn là con tàu đó?' : 'Con tàu sẽ được đóng lại bằng ván mới…', true, true);
+    if (!o.rebuilt) { o.rebuildAt = G.clock + 3; THESEUS.push(o); const i = city.gone.indexOf(o); if (i >= 0) city.gone.splice(i, 1); }   // (rebuilt once, not grown back the usual way; after that it is like anything else)
+    for (const q of MS.list) if (q.type === 'theseus' && !q.done) { if (o.rebuilt) missDone(q); else if (!q.have) { q.have = 1; missPill(q, true); } }
+  } else {
+    floatLabel(pick(['Mặt trong hay mặt ngoài? Chỉ có một mặt!', 'Dải Möbius: đi mãi vẫn về chỗ cũ', 'Một mặt, một cạnh, một vòng']), true, true);
+    for (const q of MS.list) if (q.type === 'mobius' && !q.done && !q.at) { q.at = [o.x, o.z]; q.have = 0; missPill(q, true); callout('Đi thật xa rồi quay về đây!', 'small', true); }
+  }
+}
+function theseusTick() {
+  for (let i = THESEUS.length - 1; i >= 0; i--) { const o = THESEUS[i];
+    if (o.alive) { THESEUS.splice(i, 1); continue; }
+    if (G.clock < o.rebuildAt || Math.hypot(o.x - B.x, o.z - B.z) < B.r + o.s + .6) continue;
+    THESEUS.splice(i, 1); o.rebuilt = (o.rebuilt || 0) + 1; comeBack(o); shoutAt(o.x, o.k.h * o.sc + .3, o.z, 'Đóng lại bằng ván mới!'); tone(523, .06, 'triangle', .04); tone(784, .08, 'triangle', .04, 1, .07); }
+}
+let mobMark = null;
+function mobiusTick() {
+  const q = MS.list.find(q => q.type === 'mobius' && q.at && !q.done && !q.fail), on = !!q && G.mode === 'play';
+  if (!mobMark) { if (!on) return; mobMark = new THREE.Mesh(new THREE.RingGeometry(.75, 1, 40), new THREE.MeshBasicMaterial({color: P.pink, transparent: true, depthWrite: false})); mobMark.rotation.x = -Math.PI / 2; world.add(mobMark); }
+  mobMark.visible = on; if (!on) return;
+  const d = Math.hypot(B.x - q.at[0], B.z - q.at[1]), far = Math.max(8, B.r * 6), near = B.r + 1;
+  mobMark.position.set(q.at[0], .14, q.at[1]); mobMark.scale.setScalar(near * (1 + (CALM ? 0 : Math.sin(G.clock * 4) * .06))); mobMark.material.opacity = q.have ? .9 : .45;
+  if (!q.have && d > far) { q.have = 1; missPill(q, true); callout('Giờ quay về chỗ cũ!', 'small', true); }
+  else if (q.have && d < near) missDone(q);
 }
 function eatDebris(e, d) {
   d.m.updateMatrixWorld(); const p = new THREE.Vector3(), q = new THREE.Quaternion(); d.m.getWorldPosition(p); d.m.getWorldQuaternion(q);
@@ -1472,7 +1519,7 @@ function update(dt) {
   }
   playerTimers(dt);
   city.debris = city.debris.filter(d => !d.dead); settleFloaters(dt); updateFx(dt);
-  moveCity(dt); if (playing) { regrow(dt); trackPath(dt); } popIn(dt);
+  moveCity(dt); if (playing) { regrow(dt); trackPath(dt); theseusTick(); } popIn(dt);
   B.lastDrop += dt;
   G.shake = Math.max(0, G.shake - dt); G.punch = Math.max(0, G.punch - dt);
 }
@@ -1640,7 +1687,7 @@ function tagFill(tag, lv, edge, name, size) {   // phones
 }
 // a ring on the ground round each rival in sight, in the colour of its level; the ones to run from throb
 const RINGS = Array.from({length: 8}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.5, 40), new THREE.MeshBasicMaterial({transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); return m; });
-const ringsOff = () => RINGS.forEach(m => m.visible = false);   // (they are only updated in a game: leaving one from the pause menu must not leave them on the map)
+const ringsOff = () => { RINGS.forEach(m => m.visible = false); if (mobMark) mobMark.visible = false; };   // (they are only updated in a game: leaving one from the pause menu must not leave them on the map)
 const ringCol = Object.fromEntries(Object.entries(LEVEL).filter(([, v]) => v[3]).map(([k, v]) => [k, lin(v[3])]));
 function groundRing(i, rv, lv) {
   const m = RINGS[i]; if (!m) return; m.visible = !!rv && lv !== 'even' && rv.ballG.visible && (G.mode === 'play' || G.mode === 'pause'); if (!m.visible) return;
@@ -1650,6 +1697,7 @@ const fmtDot = r => { const m = r * M_PER_R; return m < 9.95 ? m.toLocaleString(
 function hud() {
   hudRoom(); const dots = []; let ri = 0;
   if (G.mode === 'play') missTick();
+  mobiusTick();
   rageUI();
   // rival name tags follow their balls
   for (const rv of rivals) {
@@ -1877,7 +1925,7 @@ function about(back) {
 }
 function startGame() {
   endTutorial();
-  ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true);
+  ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true); THESEUS.length = 0;
   G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.path = []; G.pathT = 0; endCineCleanup(); G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
   G.fevers = 0; G.bites = 0; G.rage = 0; G.counters = 0; G.rageAt = 0; G.missM = 0; missPick(); if (INF) infStart(); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
   const c = $('#count'); let n = 3;
@@ -1944,7 +1992,7 @@ function missPick() {
   // a number of one particular thing
   // (easy ones only from the small stuff lying about everywhere; people and pets wander, so those are medium at best)
   const LITTER = ['đồ ăn vặt', 'đồ lặt vặt', 'cây cối'];
-  byLabel.forEach((ks, label) => { const k = ks[0], m = need(k), n = ks.length; if (!COLL_SET.has(label) || k.id === 'catQ' || k.id === 'klein') return;   // (the cat and the bottle have missions of their own)
+  byLabel.forEach((ks, label) => { const k = ks[0], m = need(k), n = ks.length; if (!COLL_SET.has(label) || k.id === 'catQ' || k.id === 'klein' || k.id === 'theseus' || k.id === 'mobius') return;   // (these have missions of their own)
     if (m <= 1.6 && n >= 60 && LITTER.includes(k.cat)) pool[0].push({type: 'eat', label, n: Math.min(25, Math.floor(n * .35)), icon: k});
     else if (m > 1.6 && m <= 5.6 && n >= 10) pool[1].push({type: 'eat', label, n: Math.min(5, Math.floor(n * .5)), icon: k});
     else if (m > 5.6 && m <= 11 && n >= 6) pool[1].push({type: 'eat', label, n: Math.min(4, Math.floor(n * .5)), icon: k}); });   // big things: medium, not hard
@@ -1983,6 +2031,8 @@ function missPick() {
   if (best >= 20 && hi >= 0 && !MP.on && LANDS.every(([id]) => { const o = land(id); return o && o.alive; }) && Math.random() < .2)
     MS.deal[hi] = {type: 'lands', labels: LANDS.map(([id]) => KINDS[id].label), short: LANDS.map(([, n]) => n), got: [], n: 4, icon: KINDS.momo, tier: 3, cost: 2, bonus: 2.5, have: 0, done: false, fail: false, text: 'Nuốt trọn 4 biểu tượng MoMo', note: 'Toà MoMo, tháp Primary, heo đất, ví MoMo'};
   const cats = live.filter(o => o.k.id === 'catQ').length, has = (id, n = 1) => live.filter(o => o.k.id === id).length >= n, SP = [];
+  if (has('theseus')) SP.push({type: 'theseus', n: 2, icon: KINDS.theseus, text: 'Con tàu của Theseus', note: 'Nuốt con tàu, chờ nó được đóng lại bằng ván mới, rồi nuốt tiếp', doneMsg: 'Vẫn là con tàu đó chứ?'});
+  if (has('mobius')) SP.push({type: 'mobius', n: 2, icon: KINDS.mobius, text: 'Đi hết dải Möbius', note: 'Nuốt dải Möbius, lăn thật xa rồi quay về đúng chỗ đó', doneMsg: 'Đã đi hết một vòng!'});
   if (has('klein')) SP.push({type: 'klein', n: 3, icon: KINDS.klein, text: 'Chứa được lọ Klein', note: 'Lọ không có bên trong: nuốt một lọ 3 lần thì nó mới chịu ở lại', doneMsg: 'Lọ Klein đã ở lại!'});
   if (cats >= 4) SP.push({type: 'eat', label: KINDS.catQ.label, n: 3, icon: KINDS.catQ, quantum: true, text: 'Mở 3 hộp mèo của Schrödinger', note: 'Nuốt mấy con rồi? Mở hộp mới biết'});
   // the meme specials: one funny rule each, +1 m
@@ -2381,7 +2431,7 @@ const SAY = {
   memeDab: ['Dab cái nhẹ!', 'Ngầu chưa?', 'Năm 2016 gọi tui về.'], catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Đừng quan sát tớ!'],
   dog: ['Gâu gâu!', 'Chơi ném bóng không?', 'Có bánh không?'], dogBlack: ['Gâu!', 'Tui canh nhà giỏi lắm.', 'Grừ… đùa thôi!'], dogSpot: ['Gâu gâu!', 'Đếm đốm giùm tui với.', 'Vẫy đuôi nè!'],
   dogCorgi: ['Chân ngắn mà chạy nhanh!', 'Mông tròn xinh không?', 'Gâu gâu!'], cat: ['Meo~', 'Vuốt ve đi, tớ cho phép.', 'Hộp đâu rồi?'], catBlack: ['Meo~', 'Mèo mun mà may mắn nha!', 'Đang rình chuột, suỵt!'],
-  catGrey: ['Méo!', 'Đang phơi nắng, đừng phiền.', 'Cá đâu?'], catLoaf: ['…', 'Tớ là ổ bánh mì.', 'Không nhúc nhích đâu.'], catBox: ['Hộp này của tớ!', 'Vừa khít luôn!'], klein: ['Tớ không có bên trong, cũng chẳng có bên ngoài.', 'Rót nước vào tớ thử xem?', 'Nhà toán học thích tớ lắm!'],
+  catGrey: ['Méo!', 'Đang phơi nắng, đừng phiền.', 'Cá đâu?'], catLoaf: ['…', 'Tớ là ổ bánh mì.', 'Không nhúc nhích đâu.'], catBox: ['Hộp này của tớ!', 'Vừa khít luôn!'], theseus: ['Tấm ván này mới thay hôm qua.', 'Thay hết ván rồi, tớ có còn là tớ?', 'Thần Theseus từng đi tớ đấy!'], mobius: ['Kiến bò trên tớ mãi không hết đường.', 'Mặt trong là mặt ngoài!', 'Cắt đôi tớ ra thử xem?'], klein: ['Tớ không có bên trong, cũng chẳng có bên ngoài.', 'Rót nước vào tớ thử xem?', 'Nhà toán học thích tớ lắm!'],
   chick: ['Chiếp chiếp!', 'Mẹ ơi chờ con!'], chicken: ['Ò ó o!', 'Dậy đi làm thôi!', 'Cục ta cục tác!'], pigeon: ['Gù gù~', 'Có bánh mì vụn không?', 'Tớ đi đưa thư nè.'],
   rabbit: ['Có cà rốt không?', 'Tai tớ nghe hết đó!', 'Nhảy nhảy!'], pig: ['Ụt ịt!', 'Ăn xong lại ngủ.', 'Heo đất MoMo là họ hàng tớ!'], goat: ['Beee~', 'Cỏ chỗ này ngon ghê.'],
   cow: ['Bòooo~', 'Sữa tươi mỗi sáng nè!'], buffalo: ['Ummmo~', 'Trâu chậm uống nước đục.', 'Đi cày về rồi đây.']

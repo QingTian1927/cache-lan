@@ -291,6 +291,8 @@ function cityPlan(lite) {
         if (Math.random() < .1) flock(x0, z0, null, pick(['rabbit', 'pigeon', 'chick']), 2 + (Math.random() < .5));
         if (Math.random() < .045) put('catQ', x + rnd(-1, 1), z + rnd(-1, 1));
         if (Math.random() < .045) put('klein', x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));   // (Klein's bottle: as rare as the cat)
+        if (Math.random() < .045) put('theseus', x + rnd(-.8, .8), z + rnd(-.8, .8));   // (and the Ship of Theseus, and a Möbius strip)
+        if (Math.random() < .045) put('mobius', x + rnd(-1, 1), z + rnd(-1, 1));
         if (t === 'park' && Math.random() < .05) put(pick(['cow', 'buffalo', 'goat']), x + rnd(-.6, .6), z + rnd(-.6, .6), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
         if (t === 'park' && Math.random() < .12) put(pick(['fountain', 'slide']), x + rnd(-.5, .5), z + rnd(-.5, .5), ry);
         if (Math.random() < .2) put(pick(['cart', 'kiosk']), x + rnd(-.8, .8), z + rnd(-.8, .8), ry);
