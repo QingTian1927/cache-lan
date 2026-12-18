@@ -1791,8 +1791,15 @@ const ICON = {
   rival: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><circle cx="14" cy="23" r="6" fill="#32beff"/><circle cx="25" cy="18" r="9" fill="#f95396"/><path d="M8 12l3 3M11 12l-3 3" stroke="#1d1a22" stroke-width="2" stroke-linecap="round"/></svg>',
   gift: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><rect x="11" y="17" width="18" height="13" rx="2" fill="#f95396"/><rect x="9" y="13" width="22" height="5" rx="1.5" fill="#f95396"/><rect x="18.5" y="13" width="3" height="17" fill="#fff"/><path d="M20 13c-3-5-8-4-6-1 1 1 4 1 6 1zm0 0c3-5 8-4 6-1-1 1-4 1-6 1z" fill="#a50064"/></svg>'
 };
-// the crest of Cache Invalidation, the advanced mode: an endless loop held in a cut diamond, with notches like a dial
-const INF_EM = '<svg class="infEm" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 1.5 46.5 24 24 46.5 1.5 24Z" fill="#1d1a22" stroke="#f95396" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 8.5 39.5 24 24 39.5 8.5 24Z" fill="none" stroke="#fffaf0" stroke-opacity=".35" stroke-width="1.2"/><path d="M24 1.5v5M24 41.5v5M1.5 24h4M42.5 24h4" stroke="#f95396" stroke-width="2.4" stroke-linecap="round"/><path d="M24 24c-2.7-3.5-4.4-5.2-6.8-5.2a5.2 5.2 0 0 0 0 10.4c2.4 0 4.1-1.7 6.8-5.2Zm0 0c2.7 3.5 4.4 5.2 6.8 5.2a5.2 5.2 0 0 0 0-10.4c-2.4 0-4.1 1.7-6.8 5.2Z" fill="none" stroke="#fffaf0" stroke-width="2.6" stroke-linejoin="round"/><path d="M24 12.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z" fill="#f95396"/><path d="M24 29.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z" fill="#f95396"/></svg>';
+// the crest of Cache Invalidation: an endless loop of light in a cut diamond. Its pink half breaks up into pixels (the cache
+// being cleared), a star flares where the loop crosses, and a few small stars sit round it
+const INF_EM = '<svg class="infEm" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2 46 24 24 46 2 24Z" fill="#1d1a22" stroke="#f95396" stroke-width="2.2" stroke-linejoin="round"/>'
+  + '<path d="M24 2v3.2M24 42.8V46M2 24h3.2M42.8 24H46" stroke="#f95396" stroke-width="2.2" stroke-linecap="round"/>'
+  + '<g transform="matrix(.78 0 0 .78 5.28 5.28)"><circle cx="19" cy="11.5" r=".9" fill="#fffaf0"/><circle cx="29" cy="36.5" r=".9" fill="#fffaf0"/><circle cx="30.5" cy="10.5" r=".65" fill="#f95396"/><circle cx="17" cy="37" r=".65" fill="#f95396"/>'
+  + '<path fill="#fffaf0" fill-rule="evenodd" d="M24 24C20 15 7.5 15 7.5 24S20 33 24 24ZM24 24C21 28.2 11.6 28.2 11.6 24S21 19.8 24 24Z"/>'
+  + '<path fill="#f95396" d="M24 24C26.5 29 29.8 31 32.6 31.2V27.6C29.8 27.4 27 26.2 24 24ZM24 24C26.5 19 29.8 17 32.6 16.8V20.4C29.8 20.6 27 21.8 24 24Z"/>'
+  + '<g class="px" fill="#f95396"><rect x="33.8" y="16.4" width="3" height="3"/><rect x="37.9" y="18.7" width="2.4" height="2.4"/><rect x="33.8" y="28.6" width="3" height="3"/><rect x="37.9" y="26.9" width="2.4" height="2.4"/><rect x="40.6" y="23" width="1.9" height="1.9"/></g>'
+  + '<path class="fl" fill="#fffaf0" d="M24 17.6 24.8 23.2 30.4 24 24.8 24.8 24 30.4 23.2 24.8 17.6 24 23.2 23.2Z"/></g></svg>';
 const fmtBig = m => m.toLocaleString('vi-VN', {maximumFractionDigits: 1});
 function title() {
   { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
