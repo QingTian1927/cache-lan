@@ -1809,7 +1809,7 @@ function title() {
   // one screen, no scrolling on a small phone: play first, the two other modes under it, then a row of small tiles.
   // How to play and the settings have pages of their own (a first game starts with the tutorial anyway)
   panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
-    <p class="tagline">Bạn là cục <b>Cache</b> bé xíu: <b>nuốt mọi thứ nhỏ hơn mình</b> để lớn dần. Có <b>${DUR} giây</b>!</p>
+    <p class="tagline"><b>Nuốt mọi thứ nhỏ hơn mình</b> để lớn dần. Có <b>${DUR} giây</b>!</p>
     <button class="go" id="start">Bắt đầu lăn${best ? `<small class="gsub">Kỷ lục của bạn ${fmtBig(best)} m</small>` : ''}</button>
     <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><b>CACHE INVALIDATION</b><small class="gsub">${!seen ? `${MINI.lock}Chơi 1 ván để mở` : store.get('infBest', 0) ? `Kỷ lục ${infFmt(store.get('infBest', 0))}` : 'Chế độ vô tận'}</small></span></button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
