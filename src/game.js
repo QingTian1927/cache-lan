@@ -1804,7 +1804,7 @@ function title() {
   panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
     <p class="tagline">Bạn là cục <b>Cache</b> bé xíu: <b>nuốt mọi thứ nhỏ hơn mình</b> để lớn dần. Có <b>${DUR} giây</b>!</p>
     <button class="go" id="start">Bắt đầu lăn${best ? `<small class="gsub">Kỷ lục của bạn ${fmtBig(best)} m</small>` : ''}</button>
-    <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><small class="infTag">${seen ? 'CHẾ ĐỘ NÂNG CAO' : `${MINI.lock}CHƠI 1 VÁN ĐỂ MỞ`}</small><b>CACHE INVALIDATION</b><small class="gsub">Vô tận, khó dần${store.get('infBest', 0) ? ` · kỷ lục ${infFmt(store.get('infBest', 0))}` : ' · trụ được bao lâu?'}</small></span></button>
+    <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><b>CACHE INVALIDATION</b><small class="gsub">${!seen ? `${MINI.lock}Chơi 1 ván để mở` : store.get('infBest', 0) ? `Kỷ lục ${infFmt(store.get('infBest', 0))}` : 'Chế độ vô tận'}</small></span></button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
     <div class="tiles">${lb ? `<button class="tile" id="toBoard" type="button">${MINI.cup}<span>Xếp hạng</span></button>` : ''}<button class="tile${exOk ? '' : ' locked'}" id="toExplore" type="button"${exOk ? '' : ' aria-disabled="true"'}>${exOk ? MINI.map : MINI.lock}<span>Khám phá</span></button><button class="tile" id="toHow" type="button">${MINI.help}<span>Cách chơi</span></button><button class="tile" id="toSet" type="button">${MINI.gear}<span>Cài đặt</span></button></div>
     <button class="linkbtn" id="toAbout">Giới thiệu</button>`);

@@ -626,9 +626,9 @@ body:has(.deal) #tags,body:has(.deal) .seek{visibility:hidden}
 .go.inf:active{transform:translateY(3px);box-shadow:0 2px 0 #f95396}.go.inf:disabled{opacity:.55}.go.inf:disabled .infEm{filter:grayscale(1)}
 .infEm{width:48px;height:48px;flex:none;display:block}.go.inf:not(:disabled) .infEm{animation:infSpin 9s linear infinite}
 @keyframes infSpin{0%,86%{transform:rotate(0)}100%{transform:rotate(180deg)}}
-.infTx{display:flex;flex-direction:column;min-width:0}.infTx b{font-size:17px;letter-spacing:.07em;line-height:1.15}
+.infTx{display:flex;flex-direction:column;min-width:0}.infTx b{font-size:clamp(13.5px,4.2vw,17px);letter-spacing:.03em;line-height:1.15;white-space:nowrap}
 .infTag{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:800;letter-spacing:.16em;color:#f95396}.infTag .mi{width:12px;height:12px;margin:0}
-.go.inf .gsub{color:#fffaf0;opacity:.7;font-weight:500}
+.go.inf .gsub{display:flex;align-items:center;gap:4px;color:#fffaf0;opacity:.65;font-weight:500;margin-top:3px}.go.inf .gsub .mi{width:12px;height:12px;margin:0}.go.inf{padding:12px;gap:10px}.go.inf .infEm{width:42px;height:42px}
 .infKick{display:flex;align-items:center;gap:10px}.infKick .infEm{width:38px;height:38px}.infKick span{display:flex;flex-direction:column}.infKick small{font-size:10px;font-weight:800;letter-spacing:.16em;color:#a50064}.infKick b{font-size:15px;letter-spacing:.07em}
 @media (prefers-reduced-motion:reduce){.go.inf .infEm{animation:none}}
 .lbTabs{display:flex;padding:3px;border-radius:99px;background:#e9e3d8;margin:0 0 12px}.lbTabs button{flex:1;border:0;padding:8px 10px;border-radius:99px;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}.lbTabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(0,0,0,.08)}
@@ -2875,7 +2875,7 @@ function title() {
   panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
     <p class="tagline">Bạn là cục <b>Cache</b> bé xíu: <b>nuốt mọi thứ nhỏ hơn mình</b> để lớn dần. Có <b>${DUR} giây</b>!</p>
     <button class="go" id="start">Bắt đầu lăn${best ? `<small class="gsub">Kỷ lục của bạn ${fmtBig(best)} m</small>` : ''}</button>
-    <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><small class="infTag">${seen ? 'CHẾ ĐỘ NÂNG CAO' : `${MINI.lock}CHƠI 1 VÁN ĐỂ MỞ`}</small><b>CACHE INVALIDATION</b><small class="gsub">Vô tận, khó dần${store.get('infBest', 0) ? ` · kỷ lục ${infFmt(store.get('infBest', 0))}` : ' · trụ được bao lâu?'}</small></span></button>
+    <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><b>CACHE INVALIDATION</b><small class="gsub">${!seen ? `${MINI.lock}Chơi 1 ván để mở` : store.get('infBest', 0) ? `Kỷ lục ${infFmt(store.get('infBest', 0))}` : 'Chế độ vô tận'}</small></span></button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
     <div class="tiles">${lb ? `<button class="tile" id="toBoard" type="button">${MINI.cup}<span>Xếp hạng</span></button>` : ''}<button class="tile${exOk ? '' : ' locked'}" id="toExplore" type="button"${exOk ? '' : ' aria-disabled="true"'}>${exOk ? MINI.map : MINI.lock}<span>Khám phá</span></button><button class="tile" id="toHow" type="button">${MINI.help}<span>Cách chơi</span></button><button class="tile" id="toSet" type="button">${MINI.gear}<span>Cài đặt</span></button></div>
     <button class="linkbtn" id="toAbout">Giới thiệu</button>`);
