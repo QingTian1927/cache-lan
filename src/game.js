@@ -464,15 +464,14 @@ kind('pigM', 'Heo đất MoMo khổng lồ', 'MoMo khổng lồ', 2.5, 5.3, () =
     Cyl(.03, .09, 0, .275, 0, glass, 10, 0, 0, .08), Cyl(.03, .1, 0, .37, 0, glass, 8), Tor(.07, .027, Math.PI, -.07, .42, 0, glass), Cyl(.027, .22, -.14, .31, 0, glass, 8),
     Tor(.045, .027, Math.PI / 2, -.095, .2, 0, glass, Math.PI), Ball(.03, .03, .03, -.098, .158, 0, deep),
     Ball(.022, .05, .014, .085, .15, .07, '#ffffff'), Ball(.01, .03, .008, .022, .37, .02, '#ffffff'), Rb(.006, .05, .07, .122, .11, 0, '#ff7aa8', .004)]); }
-// the Ship of Theseus: a little wooden ship on blocks, its planks old and new (is it still the same ship?). Swallowed, it is
+// the Ship of Theseus: a little wooden ship afloat on a pond, its planks old and new (is it still the same ship?). Swallowed, it is
 // built again where it stood, out of new planks
 { const old = '#7a5232', mid = '#a8743f', nu = '#e0b77a', sail = '#fff6e6';
-  kind('theseus', 'Con tàu của Theseus', 'hội meme', .42, .85, () => [Rb(.08, .08, .1, -.22, .04, 0, P.grey, .01), Rb(.08, .08, .1, .22, .04, 0, P.grey, .01),
-    Rb(.8, .07, .26, 0, .115, 0, old, .02), Rb(.86, .07, .3, 0, .185, 0, nu, .02), Rb(.9, .07, .33, 0, .255, 0, mid, .02),
+  kind('theseus', 'Con tàu của Theseus', 'hội meme', .42, .78, () => [Rb(.8, .07, .26, 0, .115, 0, old, .02), Rb(.86, .07, .3, 0, .185, 0, nu, .02), Rb(.9, .07, .33, 0, .255, 0, mid, .02),
     Rb(.32, .072, .333, -.2, .255, 0, nu, .02), Rb(.24, .072, .303, .24, .185, 0, old, .02),
     Cyl(.03, .26, .47, .36, 0, mid, 6, 0, -.5), Ball(.045, .045, .045, .53, .48, 0, nu), Cyl(.03, .2, -.47, .34, 0, old, 6, 0, .6),
     Cyl(.022, .55, 0, .55, 0, old, 6), Rb(.03, .3, .42, .02, .6, 0, sail, .02), Rb(.032, .06, .42, .02, .62, 0, P.pink, .01), Rb(.03, .05, .2, .02, .36, 0, nu, .01),
-    ...[-.24, -.08, .08, .24].flatMap(x => [Rb(.025, .025, .22, x, .21, .22, old, .006, 0, .5), Rb(.025, .025, .22, x, .21, -.22, nu, .006, 0, -.5)])]); }
+    ...[-.24, -.08, .08, .24].flatMap(x => [Rb(.025, .025, .22, x, .21, .22, old, .006, 0, .5), Rb(.025, .025, .22, x, .21, -.22, nu, .006, 0, -.5)])].map(p => p.translate(0, -.08, 0))); }   // (down into the water, oars dipping in)
 // a Möbius strip: a ribbon sculpture with one side only (half pink, half yellow, so you can follow the twist)
 { const strip = (u0, u1) => { const R = .2, W = .1, N = 18, pos = [], idx = [];
     for (let i = 0; i <= N; i++) { const u = u0 + (u1 - u0) * i / N; for (const v of [-W / 2, W / 2]) { const r = R + v * Math.cos(u / 2); pos.push(r * Math.cos(u), .4 + r * Math.sin(u), v * Math.sin(u / 2)); } }

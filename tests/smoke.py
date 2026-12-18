@@ -73,7 +73,11 @@ with sync_playwright() as p:
     check('klein bottle slips out twice, stays the third time', r1[:2] == [1, True] and r1[2] > 0 and r1[3] == 1 and not r1[4] and r2 == [2, True, 2, False] and r3 == [False, True, True, True] and r4 == [False, 0] and not errs, (r1, r2, r3, r4)); pg.close()
     # 7d. the Ship of Theseus is built again where it stood once you roll off; swallowing the rebuilt one does its mission.
     #     The Möbius strip: swallow it, roll far away, come back to the spot
-    pg, errs = page(); ev(pg, "store.set('seen', true); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000)
+    pg, errs = page(); ev(pg, "store.set('seen', true)")
+    for _ in range(8):   # (a ship floats on only some of the ponds: some cities have none)
+        ev(pg, "startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000)
+        if ev(pg, "city.objs.some(o => o.k.id === 'theseus')"): break
+    ships = ev(pg, "city.objs.filter(o => o.k.id === 'theseus').every(o => city.ponds.some(([x, z]) => Math.hypot(o.x - x, o.z - z) < .01))")
     ev(pg, """readInput = () => [0, 0]; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; rv.think = 99; }); B.rT = B.r = 1;
       MS.list = ['theseus', 'mobius'].map(type => ({type, n: 2, have: 0, done: false, fail: false, tier: 3, bonus: 1, icon: KINDS[type], text: type})); missBar();
       window.__t = city.objs.find(o => o.k.id === 'theseus' && o.alive); window.__x0 = [__t.x, __t.z]; eatObj(B, __t);""")
@@ -84,7 +88,7 @@ with sync_playwright() as p:
     m1 = ev(pg, "[MS.list[1].have, !!mobMark && mobMark.visible]")
     ev(pg, "B.x = __m.x + 12"); pg.wait_for_timeout(200); m2 = ev(pg, "MS.list[1].have")
     ev(pg, "B.x = __m.x + .3"); pg.wait_for_timeout(200); m3 = ev(pg, "[MS.list[1].done, mobMark.visible]")
-    check('theseus rebuilt in place, mobius round trip', t1 == [False, 1, False] and t2 == [True, 1, True] and t3 == [True, 0] and m1 == [0, True] and m2 == 1 and m3 == [True, False] and not errs, (t1, t2, t3, m1, m2, m3, errs[:2])); pg.close()
+    check('theseus on a pond, rebuilt in place; mobius round trip', ships and t1 == [False, 1, False] and t2 == [True, 1, True] and t3 == [True, 0] and m1 == [0, True] and m2 == 1 and m3 == [True, False] and not errs, (t1, t2, t3, m1, m2, m3, errs[:2])); pg.close()
     # 7b. the rival rings: quitting from the pause menu must not leave them on the map (they showed up in explore)
     pg, errs = page(); ev(pg, "store.set('seen', true); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000); ev(pg, "rivals[0].x = B.x + 3; rivals[0].z = B.z; rivals[0].rT = rivals[0].r = B.r * 2"); pg.wait_for_timeout(400)
     r0 = ev(pg, "RINGS.filter(m => m.visible).length"); ev(pg, "G.mode = 'pause'; store.set('explore', true); title()"); pg.wait_for_timeout(300)

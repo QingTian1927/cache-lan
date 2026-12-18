@@ -282,7 +282,8 @@ function cityPlan(lite) {
       if (t === 'houses' && Math.random() < .14) flock(x0, z0, 'chicken', 'chick', 2 + (Math.random() < .5)); else if (Math.random() < .05) put(pick(['pig', 'goat']), x + rnd(-1, 1), z + rnd(-1, 1), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
     } else { // park and quiet yards
       const pond = t === 'park' && city.ponds.length < 5 && Math.random() < .12 && i !== city.startCell;
-      if (pond) { city.ponds.push([x, z]); for (let k = 0; k < 3; k++) put('duck', x + rnd(-.8, .8), z + rnd(-.6, .6)); put('bench', x + 1.4, z - 1.3, 0); }
+      if (pond) { city.ponds.push([x, z]); const ship = Math.random() < .3; if (ship) put('theseus', x, z, rnd(-.3, .3) + (Math.random() < .5 ? Math.PI : 0), 1);   // (the Ship of Theseus floats on a pond, now and then)
+        for (let k = 0; k < (ship ? 2 : 3); k++) put('duck', x + rnd(-.8, .8), z + (ship ? pick([-.65, .65]) : rnd(-.6, .6))); put('bench', x + 1.4, z - 1.3, 0); }
       else {
         if (i !== city.startCell) for (let k = 0; k < 2; k++) put(pick(['tree', 'tree', 'pine', 'bush', 'pine2']), x0 + rnd(.6, S - .6), z0 + rnd(.6, S - .6));
         if (Math.random() < .5) put('bench', x + rnd(-1, 1), z + rnd(-1, 1));
@@ -291,8 +292,7 @@ function cityPlan(lite) {
         if (Math.random() < .1) flock(x0, z0, null, pick(['rabbit', 'pigeon', 'chick']), 2 + (Math.random() < .5));
         if (Math.random() < .045) put('catQ', x + rnd(-1, 1), z + rnd(-1, 1));
         if (Math.random() < .045) put('klein', x + rnd(-1.2, 1.2), z + rnd(-1.2, 1.2));   // (Klein's bottle: as rare as the cat)
-        if (Math.random() < .045) put('theseus', x + rnd(-.8, .8), z + rnd(-.8, .8));   // (and the Ship of Theseus, and a Möbius strip)
-        if (Math.random() < .045) put('mobius', x + rnd(-1, 1), z + rnd(-1, 1));
+        if (Math.random() < .045) put('mobius', x + rnd(-1, 1), z + rnd(-1, 1));   // (and a Möbius strip)
         if (t === 'park' && Math.random() < .05) put(pick(['cow', 'buffalo', 'goat']), x + rnd(-.6, .6), z + rnd(-.6, .6), rnd(0, 6.3), 1, walkIn(x0, z0, S, S));
         if (t === 'park' && Math.random() < .12) put(pick(['fountain', 'slide']), x + rnd(-.5, .5), z + rnd(-.5, .5), ry);
         if (Math.random() < .2) put(pick(['cart', 'kiosk']), x + rnd(-.8, .8), z + rnd(-.8, .8), ry);
