@@ -632,6 +632,17 @@ body:has(.deal) #tags,body:has(.deal) .seek{visibility:hidden}
 .infKick{display:flex;align-items:center;gap:10px}.infKick .infEm{width:38px;height:38px}.infKick span{display:flex;flex-direction:column}.infKick small{font-size:10px;font-weight:800;letter-spacing:.16em;color:#a50064}.infKick b{font-size:15px;letter-spacing:.07em}
 @media (prefers-reduced-motion:reduce){.go.inf .infEm{animation:none}}
 .lbTabs{display:flex;padding:3px;border-radius:99px;background:#e9e3d8;margin:0 0 12px}.lbTabs button{flex:1;border:0;padding:8px 10px;border-radius:99px;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer}.lbTabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(0,0,0,.08)}
+/* the title screen: one screen, no scrolling */
+.panel p.tagline{margin:6px 0 14px}
+.go .gsub{display:block}.go#start .gsub{color:#fff;opacity:.85;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;margin-top:14px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:8px 4px;border:0;border-radius:14px;background:#f6f4fa;color:var(--ink);font:inherit;font-size:12px;font-weight:800;white-space:nowrap;cursor:pointer;box-shadow:0 3px 0 #e4def0}
+.tile .mi{width:24px;height:24px;margin:0;color:var(--pink)}.tile:active{transform:translateY(2px);box-shadow:0 1px 0 #e4def0}
+.tile.locked{opacity:.6}.tile.locked .mi{color:var(--muted)}
+.opts.col{grid-template-columns:1fr;margin-bottom:10px}
+@media (max-width:345px){.tiles{gap:6px}.tile{font-size:11px;padding:8px 2px}}
+.ctl{flex-wrap:wrap}.ctl .seg button{white-space:nowrap}
+@media (max-height:600px){.panel p.tagline{display:none}.tiles{margin-top:10px}.tile{min-height:54px;gap:3px}.panel .go{margin-top:9px}}
 </style>
 
 </head>
@@ -2839,6 +2850,9 @@ const MINI = {
   book: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   share: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5M7.5 8 12 3.5 16.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   dl: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  cup: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0V4ZM7.5 6H4.5v1.5A3.5 3.5 0 0 0 8 11M16.5 6h3v1.5A3.5 3.5 0 0 1 16 11M12 14v3.5M8.5 20.5h7M9.5 17.5h5v3h-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  help: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.4 9.4a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.2" fill="currentColor"/></svg>',
+  gear: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6.6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   inf: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2.2-3-3.6-4.5-5.7-4.5a4.5 4.5 0 0 0 0 9c2.1 0 3.5-1.5 5.7-4.5Zm0 0c2.2 3 3.6 4.5 5.7 4.5a4.5 4.5 0 0 0 0-9c-2.1 0-3.5 1.5-5.7 4.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   lock: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
@@ -2855,27 +2869,36 @@ function title() {
   { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
   { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
   G.mode = 'title'; INF = false; document.body.classList.remove('ttlLow'); $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
-  const best = store.get('best', 0);
+  const best = store.get('best', 0), seen = store.get('seen', false), exOk = store.get('explore', false), lb = !!lbUrl();
+  // one screen, no scrolling on a small phone: play first, the two other modes under it, then a row of small tiles.
+  // How to play and the settings have pages of their own (a first game starts with the tutorial anyway)
   panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
-    <p>Bạn là một cục <b>Cache</b> bé xíu. <b>Nuốt mọi thứ nhỏ hơn mình</b> để lớn dần: trà sữa, ô tô, cả toà nhà MoMo. Có <b>${DUR} giây</b>!</p>
-    <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
-    <div class="opts"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
-    <button class="go" id="start">Bắt đầu lăn</button>
-    <button class="go inf" id="toInf"${store.get('seen', false) ? '' : ' disabled'}>${INF_EM}<span class="infTx"><small class="infTag">${store.get('seen', false) ? 'CHẾ ĐỘ NÂNG CAO' : `${MINI.lock}CHƠI XONG 1 VÁN ĐỂ MỞ`}</small><b>CACHE INVALIDATION</b><small class="gsub">Vô tận, khó dần${store.get('infBest', 0) ? ` · kỷ lục ${infFmt(store.get('infBest', 0))}` : ' · trụ được bao lâu?'}</small></span></button>
+    <p class="tagline">Bạn là cục <b>Cache</b> bé xíu: <b>nuốt mọi thứ nhỏ hơn mình</b> để lớn dần. Có <b>${DUR} giây</b>!</p>
+    <button class="go" id="start">Bắt đầu lăn${best ? `<small class="gsub">Kỷ lục của bạn ${fmtBig(best)} m</small>` : ''}</button>
+    <button class="go inf" id="toInf"${seen ? '' : ' disabled'}>${INF_EM}<span class="infTx"><small class="infTag">${seen ? 'CHẾ ĐỘ NÂNG CAO' : `${MINI.lock}CHƠI 1 VÁN ĐỂ MỞ`}</small><b>CACHE INVALIDATION</b><small class="gsub">Vô tận, khó dần${store.get('infBest', 0) ? ` · kỷ lục ${infFmt(store.get('infBest', 0))}` : ' · trụ được bao lâu?'}</small></span></button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
-    ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
-    ${lbUrl() ? '<button class="linkbtn" id="toBoard">Bảng xếp hạng</button>' : ''}
-    ${store.get('explore', false) ? `<button class="linkbtn exLink" id="toExplore">${MINI.map}Khám phá thành phố</button>` : `<button class="linkbtn exLink locked" id="toExplore" disabled>${MINI.lock}Khám phá thành phố<small>Hoàn thành 1 ván để mở</small></button>`}
-    <button class="linkbtn" id="toAbout">Giới thiệu</button>
-    <button class="scrollHint" id="scrollHint" type="button" hidden>${store.get('explore', false) ? 'Kéo xuống: Khám phá thành phố' : 'Kéo xuống xem thêm'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`);
-  // on a short screen the explore button sits below the fold: a small nudge at the bottom until it comes into view
-  { const hint = $('#scrollHint'), ex = $('#toExplore');
-    const check = () => { if (!hint.isConnected) return; const p = panelEl.getBoundingClientRect(), r = ex.getBoundingClientRect(); hint.hidden = r.bottom <= p.bottom - 4; };
-    panelEl.onscroll = check; setTimeout(check, 450); if (title._rs) removeEventListener('resize', title._rs); title._rs = check; addEventListener('resize', check);
-    hint.onclick = () => ex.scrollIntoView({block: 'center', behavior: CALM ? 'auto' : 'smooth'}); }
+    <div class="tiles">${lb ? `<button class="tile" id="toBoard" type="button">${MINI.cup}<span>Xếp hạng</span></button>` : ''}<button class="tile${exOk ? '' : ' locked'}" id="toExplore" type="button"${exOk ? '' : ' aria-disabled="true"'}>${exOk ? MINI.map : MINI.lock}<span>Khám phá</span></button><button class="tile" id="toHow" type="button">${MINI.help}<span>Cách chơi</span></button><button class="tile" id="toSet" type="button">${MINI.gear}<span>Cài đặt</span></button></div>
+    <button class="linkbtn" id="toAbout">Giới thiệu</button>`);
+  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); $('#toInf').onclick = () => { INF = true; startGame(); }; if ($('#toBoard')) $('#toBoard').onclick = () => lbPage(); $('#toAbout').onclick = () => about(title);
+  $('#toExplore').onclick = () => { if (exOk) { explore(); return; } const t = $('#toExplore span'); t.textContent = 'Chơi 1 ván'; setTimeout(() => { if (t.isConnected) t.textContent = 'Khám phá'; }, 1600); };   // locked: says how to open it
+  $('#toHow').onclick = howTo; $('#toSet').onclick = settings;
+}
+// how to play: the three steps that used to fill the title screen, and the tutorial again
+function howTo() {
+  panel(`<div class="kicker">CÁCH CHƠI</div><h2>Lăn, nuốt, lớn dần</h2>
+    <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
+    <button class="go" id="howTut">Xem lại hướng dẫn</button><button class="go alt" id="howBack">Quay lại</button>`);
+  $('#howBack').onclick = title; $('#howTut').onclick = () => { closePanel(); buildCity(); startTutorial(); };
+}
+function settings() {
+  panel(`<div class="kicker">CÀI ĐẶT</div><h2>Cài đặt</h2>
+    <div class="opts col"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu, game sẽ tải lại</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
+    ${DESK ? '' : `<div class="ctl"><span>Điều khiển</span><div class="seg"><button id="ctlP" class="${CTL === 'tap' ? 'on' : ''}">Chạm để đi</button><button id="ctlS" class="${CTL === 'stick' ? 'on' : ''}">Cần gạt</button></div></div>`}
+    <button class="go alt" id="setBack">Quay lại</button>`);
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
   $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
-  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); $('#toInf').onclick = () => { INF = true; startGame(); }; if ($('#toBoard')) $('#toBoard').onclick = () => lbPage(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
+  if (!DESK) { const setC = c => { CTL = c; store.set('ctl', c); $('#ctlP').classList.toggle('on', c === 'tap'); $('#ctlS').classList.toggle('on', c === 'stick'); setHint(); }; $('#ctlP').onclick = () => setC('tap'); $('#ctlS').onclick = () => setC('stick'); }
+  $('#setBack').onclick = title;
 }
 function about(back) {
   const rings = [34, 58, 82, 106, 130, 154].map(r => `<rect x="${170 - r}" y="${100 - r}" width="${2 * r}" height="${2 * r}" rx="${Math.round(r * .32)}"/>`).join('');

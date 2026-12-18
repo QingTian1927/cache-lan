@@ -35,6 +35,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 
 - **Nuốt đồ nhỏ hơn mình.** Món có bán kính không quá 0,8 lần của bạn thì nuốt được. Mỗi món nuốt vào dính lên quả bóng, và bạn lớn theo diện tích của món (`r² += k · s²`).
 - **Đâm vào thứ quá to** thì bị nảy ra. Từ 10 m trở lên, đâm mạnh sẽ làm rơi đồ và nhỏ đi một chút. Đang lướt thì không bị rơi đồ.
+- **Màn chính** vừa một màn hình, không phải kéo, kể cả máy 320×568: Bắt đầu lăn, Cache Invalidation, Chơi cùng bạn bè, rồi một hàng ô nhỏ Xếp hạng · Khám phá · Cách chơi · Cài đặt. Cách chơi và Cài đặt (âm thanh, đồ hoạ nhẹ, kiểu điều khiển) có trang riêng.
 - **Điện thoại cầm dọc** dùng HUD gọn (các luật `.ph` trong `src/head.html`, biến `PH` trong `src/game.js`): máy quay lùi xa hơn khi bóng lớn, đối thủ ngoài màn hình thành dấu ở mép kèm mũi tên (bát giác đầu lâu: CHẠY, tam giác: NÉ, tròn xanh lá: ĂN, tròn xanh dương: CẮN/LƯỚT, không có dấu: ngang cỡ), mỗi lúc chỉ hiện một thông báo. Máy tính và điện thoại cầm ngang giữ HUD đầy đủ. Ở mọi máy, dưới chân đối thủ có vòng màu theo mức nguy hiểm.
 - **Combo:** nuốt liên tục để giữ combo. Đủ 25 món thì vào **Chế độ cuồng** trong 6 giây: lăn nhanh hơn, hút mọi thứ nhỏ xung quanh. Sau đó cứ mỗi 50 món lại vào một lần.
 - **Lên cỡ:** thanh trên cùng cho biết cỡ tiếp theo và những món sẽ nuốt được khi đạt cỡ đó.
@@ -253,7 +254,7 @@ node tests/cup.js                  # luật giải đấu, từ 2 tới 56 ngư�
 python3 tests/cup.py               # giải đấu trên hai điện thoại và bốn máy giả
 python3 tests/board.py             # bảng xếp hạng, với Supabase giả lập
 python3 tests/inf.py               # Cache Invalidation: TTL, đợt, bot, kết quả, chơi lại, bảng xếp hạng riêng
-python3 tests/phone.py             # HUD gọn trên điện thoại dọc: không tràn, không chạm nhau, mỗi lúc một thông báo
+python3 tests/phone.py             # HUD gọn trên điện thoại dọc: không tràn, không chạm nhau, mỗi lúc một thông báo, màn chính vừa một màn hình
 python3 tests/results.py           # màn kết quả: máy quay danh hiệu chỉ hiện ở ván đầu
 node tests/load.js 52              # đo tải (xem đầu file); "node tests/load.js cup 50" đấu trọn một giải
 python3 tools/dump_kinds.py        # sau khi thêm hoặc đổi cỡ model: cập nhật server/kinds.json
