@@ -751,7 +751,7 @@ const RIVALS = [['Cache Xanh', '#32beff', '#1f97cf'], ['Cache Vàng', '#ffb52e',
 const RIVAL_BAND = [.6, .75, 1.55, 1.85];   // two to hunt; Cache Tím bites, Cache Lá is big enough to swallow you
 // Tím and Lá stay above you early, but their ceiling sinks as you grow: from ~24 m a good player can eat every cache
 const LA_MAX = 28 / 5;   // Lá tops out at 28 m: you need 35 m (rank S) to eat it
-const bandOf = k => k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
+const bandOf = k => k >= 4 ? BOTS[k - 4][4] : k < 2 || k === 3 ? RIVAL_BAND[k] : RIVAL_BAND[k] + (.7 - RIVAL_BAND[k]) * Math.min(1, Math.max(0, k === 2 ? (B.rT * 5 - 14) / 12 : 0));   // Tím keeps up till ~14 m, then fades: eatable from ~20 m
 const canSwallow = rv => rv.r / B.r >= SWALLOW_Q && !(MP.on && B.shield);   // big enough to swallow you whole (Tím too, though it mostly just teases)
 const relOf = rv => { const q = rv.r / B.r; if (MP.on) return q <= 1 / SWALLOW_Q && !rv.shield ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || B.shield ? 'bite' : 'eat'; return q <= EAT ? 'prey' : q < BITE_Q ? 'even' : q < SWALLOW_Q || rv.pers === 'tease' ? 'bite' : 'eat'; };   // Tím only teases: bites, never swallows
 function makeBall(color, dark) {
@@ -780,9 +780,9 @@ function resetBalls() {
   G.camD = camDist(); G.moved = 0; G.respawn = [];
 }
 function spawnRival(k, x, z, r) {
-  const [name, col, dark] = RIVALS[k], e = makeBall(col, dark);
+  const [name, col, dark, pers] = k < 4 ? [...RIVALS[k], ['chill', 'chill', 'tease', 'glutton'][k]] : BOTS[k - 4], e = makeBall(col, dark);   // (k 4 and up: the bots of Cache Invalidation)
   e.name = name; e.k = k; e.x = x; e.z = z; e.r = e.rT = e.r0 = r; e.think = 0; e.goal = null; e.tired = 0; e.stuck = 0;
-  e.pers = ['chill', 'chill', 'tease', 'glutton'][k]; e.hunter = e.pers === 'tease'; e.bitesLeft = bitesFor(e); e.chaseT = 0; e.seekT = 0;
+  e.pers = pers; e.hunter = e.pers === 'tease'; e.bitesLeft = bitesFor(e); e.chaseT = 0; e.seekT = 0;
   // a little load already stuck on, sized to the ball, so it looks like it has been busy
   const load = KIND_LIST.filter(kd => kd.s <= r * .55 && kd.s >= r * .12 && !['primary', 'momo'].includes(kd.id));
   for (let n = 0; n < 9 && load.length; n++) { const kd = pick(load), m = new THREE.Mesh(kd.geo, MAT); _d.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(r * .8); m.position.copy(_d); m.rotation.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)); e.rollG.add(m); e.items.push({m, s: kd.s, label: kd.label, cat: kd.cat, h: kd.h}); }
@@ -1114,13 +1114,13 @@ function knockout(rv) {
 }
 const TIM_CALM = 15, TIM_CALM_Q = 1.5;   // the first 15 s: Tím stays under 1.5x you, so it can bite but never swallow (tag: NÉ, not CHẠY)
 const TIM_EARLY = 30;   // the first 30 s: Tím knows roughly where you are and comes at full speed
-const bitesFor = e => e.pers === 'tease' ? 1 + Math.floor(Math.random() * 3) : 1 + (Math.random() < .5);   // Tím: 1-3 bites before it gets bored; Lá: 1-2
+const bitesFor = e => e.pers === 'tease' ? 1 + Math.floor(Math.random() * 3) : e.pers === 'thief' ? 1 : 1 + (Math.random() < .5);   // Tím: 1-3 bites before it gets bored; Lá: 1-2
 function bitten(rv, kind) {
   const mNow = B.rT * M_PER_R; if (kind === 'bite' && mNow < 5) kind = 'light';
   // a same-size rival nips you: things fly off (you can pick them up again). A bigger one bites: you shrink as well
   if (B.inv > 0 || B.fever > 0 || B.dash > 0) return; B.inv = kind === 'light' ? 1 : 1.5;
   G.bites = (G.bites || 0) + 1; rageGain(); rv.bitesLeft--; rv.tired = 3; fxBite(rv, kind !== 'light' || (rv.pers === 'tease' && mNow >= 5));
-  if (rv.bitesLeft <= 0) { rv.tired = rv.pers === 'tease' ? rnd(14, 20) : 25; rv.bitesLeft = bitesFor(rv); rv.seekT = 0; if (rv.threat) rv.threatDone = true; // had its fun: off to eat for a while
+  if (rv.bitesLeft <= 0) { rv.tired = rv.pers === 'tease' ? rnd(14, 20) : rv.k >= 4 ? infRest() + rnd(0, 2) : 25; rv.bitesLeft = bitesFor(rv); rv.seekT = 0; if (rv.threat) rv.threatDone = true; // had its fun: off to eat for a while
     setTimeout(() => { if (rv.alive && G.mode === 'play') shoutAt(rv.x, rv.r * 2.2, rv.z, rv.pers === 'tease' ? pick(['Chán rồi, đi chơi đây!', 'Bye bye~', 'Mai chơi tiếp nha!']) : pick(['Thôi đi ăn tiếp', 'Đói quá!', 'Măm măm tiếp~'])); }, 900); }
   if (kind === 'light') {
     const n = Math.min(Math.round(6 + B.r * 2), B.items.length); knockOff(B, n);
@@ -1233,7 +1233,7 @@ function bigMoment(text, word = 'KHỔNG LỒ!') {
 /* ---------------- one ball's physics: steer, roll, eat, bounce ---------------- */
 function physics(e, wx, wz, dt, playing) {
   const fever = e.isPlayer && e.fever > 0, dashing = e.dash > 0;
-  const maxV = (2.4 + e.r * 1.55) * (fever ? 1.35 : 1) * (e.isPlayer ? 1 : e.goal && e.goal.chase ? (e.pers === 'tease' ? (G.t > DUR - TIM_EARLY ? 1 : .94) : .97) : .88) * (dashing ? 2.3 : 1), acc = (7 + e.r * 3.5) * (fever ? 1.3 : 1);
+  const maxV = (2.4 + e.r * 1.55) * (fever ? 1.35 : 1) * (e.isPlayer ? 1 : e.goal && e.goal.chase ? (e.pers === 'tease' ? (G.t > DUR - TIM_EARLY ? 1 : .94) : .97) : .88) * (dashing ? 2.3 : 1) * (INF && !e.isPlayer ? G.infSpd || 1 : 1), acc = (7 + e.r * 3.5) * (fever ? 1.3 : 1);
   e.vx += wx * acc * dt; e.vz += wz * acc * dt;
   if (e.isPlayer && G.touch && (wx || wz) && !dashing) { // on touch, sideways drift dies quickly so turns are tight
     const along = e.vx * wx + e.vz * wz, px = e.vx - wx * along, pz = e.vz - wz * along, k = Math.min(1, dt * 5);
@@ -1308,6 +1308,7 @@ function rivalAI(e, dt) {
   const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
   if (e.think <= 0) {
     e.think = rnd(.35, .6);
+    if (e.k >= 4) infAI(e, d, dx, dz); else {
     const canBite = (e.pers === 'tease' ? e.r >= B.r * .9 : B.r <= e.r * EAT) && B.inv <= 0 && e.tired <= 0, scared = e.r <= B.r * EAT, q = B.r / e.r;
     let chase = false;
     if (canBite) {
@@ -1330,10 +1331,12 @@ function rivalAI(e, dt) {
       forNear(e.x, e.z, R, o => { if (!o.alive || o.s > e.r * EAT || o.k.landmark) return; const dd = Math.hypot(o.x - e.x, o.z - e.z); const sc = (o.s * o.s + .002) / (dd + .5); if (sc > bs) { bs = sc; best = o; } });
       e.goal = best ? {o: best} : {x: rnd(-H, H), z: rnd(-H, H)};
     }
+    }
   }
   let wx = 0, wz = 0;
-  if (e.goal.chase) { const lead = Math.min(1.2, d / 6); wx = dx + B.vx * lead; wz = dz + B.vz * lead; } // aim where you are going
-  else if (e.goal.flee) { wx = -dx; wz = -dz; }
+  if (e.goal.hunt) [wx, wz] = infAim(e, dx, dz, d);
+  else if (e.goal.chase) { const lead = Math.min(1.2, d / 6); wx = dx + B.vx * lead; wz = dz + B.vz * lead; } // aim where you are going
+  else if (e.goal.flee) { wx = -dx; wz = -dz; if (INF) { const n = d || 1; [wx, wz] = infFlee(e, wx / n, wz / n); } }
   else if (e.goal.o) { if (!e.goal.o.alive) e.think = 0; wx = e.goal.o.x - e.x; wz = e.goal.o.z - e.z; }
   else { wx = e.goal.x - e.x; wz = e.goal.z - e.z; if (Math.hypot(wx, wz) < 2) e.think = 0; }
   // the landmarks (Primary, MoMo) are the player's prize: rivals never aim for them and steer round them when close,
@@ -1422,8 +1425,10 @@ function update(dt) {
   if (G.mode === 'play' && G.tut) tutTick();
   if (G.mode === 'play' && !G.tut) {
     G.t -= dt;
+    if (INF) infTick(dt); else {
     const sec = Math.ceil(G.t); if (sec !== G.lastSec) { G.lastSec = sec; if (sec === 10) { callout('10 GIÂY CUỐI!', 'gold', true); buzz(30); } if (sec <= 10 && sec > 0) sfx.tick(sec <= 5); }
     if (G.t <= 0) { G.t = 0; endGame(); }
+    }
   }
   const playing = G.mode === 'play';
   rollPlayer(dt, playing);
@@ -1451,8 +1456,8 @@ function update(dt) {
    something left to roll into. Landmarks never come back. */
 const REGROW_FROM = 10;                                  // metres: before this the city is still full anyway
 function regrow(dt) {
-  const m = B.rT * M_PER_R, gone = city.gone; if (m < REGROW_FROM || !gone.length) { G.regrowAcc = 0; return; }
-  G.regrowAcc = (G.regrowAcc || 0) + dt * Math.min(8, 1.5 + (m - REGROW_FROM) * .3);   // per second: 1.5 at 10 m, about 7 at 28 m
+  const m = B.rT * M_PER_R, gone = city.gone; if ((m < REGROW_FROM && !INF) || !gone.length) { G.regrowAcc = 0; return; }
+  G.regrowAcc = (G.regrowAcc || 0) + dt * (INF ? infRegrow() * Math.min(6, 2 + m * .25) : Math.min(8, 1.5 + (m - REGROW_FROM) * .3));   // (Cache Invalidation: always, a little less every wave)   // per second: 1.5 at 10 m, about 7 at 28 m
   const far = 9 + B.r * 3, cap = B.r * EAT * .95;
   for (let tries = 0; G.regrowAcc >= 1 && tries < 10; tries++) {
     let best = -1, bs = -1;
@@ -1609,7 +1614,7 @@ function tagFill(tag, lv, edge, name, size) {   // phones
   s.textContent = edge ? (g ? SHORT[lv] || word : size) : g ? name : `${name} · ${size}`; tag.appendChild(s); tag.style.setProperty('--k', col || 'var(--c)');
 }
 // a ring on the ground round each rival in sight, in the colour of its level; the ones to run from throb
-const RINGS = Array.from({length: 4}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.5, 40), new THREE.MeshBasicMaterial({transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); return m; });
+const RINGS = Array.from({length: 8}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.5, 40), new THREE.MeshBasicMaterial({transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); return m; });
 const ringCol = Object.fromEntries(Object.entries(LEVEL).filter(([, v]) => v[3]).map(([k, v]) => [k, lin(v[3])]));
 function groundRing(i, rv, lv) {
   const m = RINGS[i]; if (!m) return; m.visible = !!rv && lv !== 'even' && rv.ballG.visible && (G.mode === 'play' || G.mode === 'pause'); if (!m.visible) return;
@@ -1665,6 +1670,7 @@ function hud() {
   const cd = B.dashCd / (B.fever > 0 ? 1 : 2.4); db.classList.toggle('cd', cd > 0); $('#dashRing').setAttribute('stroke-dashoffset', (176 * cd).toFixed(1));
   if (B.fever > 0 && PH) { if (comboEl.hidden) { comboEl.hidden = false; comboEl.querySelector('b').textContent = 'Cuồng'; } comboEl.classList.add('fev'); $('#cmFill').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%'; }   // the same little bar counts the frenzy down
   if (B.fever > 0) $('#feverBar').style.width = (B.fever / FEVER_T * 100).toFixed(0) + '%';
+  if (INF) { infHud(); return; } $('#tmW').hidden = true;
   const t = Math.max(0, G.t), key = Math.ceil(t) + '|' + B.rT.toFixed(3) + '|' + B.tier;
   if (key === hudKey) return; hudKey = key;
   $('#tmTxt').textContent = `${Math.floor(Math.ceil(t) / 60)}:${String(Math.ceil(t) % 60).padStart(2, '0')}`;
@@ -1773,6 +1779,7 @@ const MINI = {
   book: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
   share: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5M7.5 8 12 3.5 16.5 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12.5v6A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   dl: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15M7.5 10.5 12 15l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  inf: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12c-2.2-3-3.6-4.5-5.7-4.5a4.5 4.5 0 0 0 0 9c2.1 0 3.5-1.5 5.7-4.5Zm0 0c2.2 3 3.6 4.5 5.7 4.5a4.5 4.5 0 0 0 0-9c-2.1 0-3.5 1.5-5.7 4.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
   lock: '<svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
 };
 const ICON = {
@@ -1781,17 +1788,20 @@ const ICON = {
   rival: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><circle cx="14" cy="23" r="6" fill="#32beff"/><circle cx="25" cy="18" r="9" fill="#f95396"/><path d="M8 12l3 3M11 12l-3 3" stroke="#1d1a22" stroke-width="2" stroke-linecap="round"/></svg>',
   gift: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#fff0f6"/><rect x="11" y="17" width="18" height="13" rx="2" fill="#f95396"/><rect x="9" y="13" width="22" height="5" rx="1.5" fill="#f95396"/><rect x="18.5" y="13" width="3" height="17" fill="#fff"/><path d="M20 13c-3-5-8-4-6-1 1 1 4 1 6 1zm0 0c3-5 8-4 6-1-1 1-4 1-6 1z" fill="#a50064"/></svg>'
 };
+// the crest of Cache Invalidation, the advanced mode: an endless loop held in a cut diamond, with notches like a dial
+const INF_EM = '<svg class="infEm" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 1.5 46.5 24 24 46.5 1.5 24Z" fill="#1d1a22" stroke="#f95396" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 8.5 39.5 24 24 39.5 8.5 24Z" fill="none" stroke="#fffaf0" stroke-opacity=".35" stroke-width="1.2"/><path d="M24 1.5v5M24 41.5v5M1.5 24h4M42.5 24h4" stroke="#f95396" stroke-width="2.4" stroke-linecap="round"/><path d="M24 24c-2.7-3.5-4.4-5.2-6.8-5.2a5.2 5.2 0 0 0 0 10.4c2.4 0 4.1-1.7 6.8-5.2Zm0 0c2.7 3.5 4.4 5.2 6.8 5.2a5.2 5.2 0 0 0 0-10.4c-2.4 0-4.1 1.7-6.8 5.2Z" fill="none" stroke="#fffaf0" stroke-width="2.6" stroke-linejoin="round"/><path d="M24 12.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z" fill="#f95396"/><path d="M24 29.2l1 2.3 2.3 1-2.3 1-1 2.3-1-2.3-2.3-1 2.3-1Z" fill="#f95396"/></svg>';
 const fmtBig = m => m.toLocaleString('vi-VN', {maximumFractionDigits: 1});
 function title() {
   { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
   { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
-  G.mode = 'title'; $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
+  G.mode = 'title'; INF = false; document.body.classList.remove('ttlLow'); $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
   const best = store.get('best', 0);
   panel(`${TD_HEAD}<div class="kicker">MINIGAME · ĐỘI CORE SERVICE</div><h1>Cache <span>Lăn</span></h1>
     <p>Bạn là một cục <b>Cache</b> bé xíu. <b>Nuốt mọi thứ nhỏ hơn mình</b> để lớn dần: trà sữa, ô tô, cả toà nhà MoMo. Có <b>${DUR} giây</b>!</p>
     <div class="steps"><div>${ICON.drag}<span>${DESK ? '<b>WASD / mũi tên</b> để lăn, <b>Space</b> để lướt.' : CTL === 'tap' ? '<b>Chạm</b> vào chỗ (hoặc món) muốn đến, bóng tự lăn và ăn tiếp, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.' : '<b>Kéo nhẹ</b> để lăn, <b>chạm 2 lần</b> hoặc nút ⚡ để lướt.'}</span></div><div>${ICON.eat}<span>Nuốt đồ <b>nhỏ hơn bạn</b>. Nuốt liên tục ${FEVER_AT} món để vào <b>Chế độ cuồng</b>.</span></div><div>${ICON.rival}<span>Cache đối thủ: <b>nhỏ hơn thì nuốt</b>, to hơn thì né!</span></div></div>
     <div class="opts"><label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label><label class="tog"><span>Đồ hoạ nhẹ<small>Cho máy yếu</small></span><input type="checkbox" id="gfxT" ${LITE ? 'checked' : ''}><i></i></label></div>
     <button class="go" id="start">Bắt đầu lăn</button>
+    <button class="go inf" id="toInf"${store.get('seen', false) ? '' : ' disabled'}>${INF_EM}<span class="infTx"><small class="infTag">${store.get('seen', false) ? 'CHẾ ĐỘ NÂNG CAO' : `${MINI.lock}CHƠI XONG 1 VÁN ĐỂ MỞ`}</small><b>CACHE INVALIDATION</b><small class="gsub">Vô tận, khó dần${store.get('infBest', 0) ? ` · kỷ lục ${infFmt(store.get('infBest', 0))}` : ' · trụ được bao lâu?'}</small></span></button>
     ${mpUrl() ? `<button class="go out" id="toMp">${MINI.people}Chơi cùng bạn bè</button>` : ''}
     ${best ? `<div class="best">Kỷ lục của bạn: <b>${fmtBig(best)} m</b></div>` : ''}
     ${lbUrl() ? '<button class="linkbtn" id="toBoard">Bảng xếp hạng</button>' : ''}
@@ -1805,7 +1815,7 @@ function title() {
     hint.onclick = () => ex.scrollIntoView({block: 'center', behavior: CALM ? 'auto' : 'smooth'}); }
   $('#sndT').onchange = e => { G.sound = e.target.checked; store.set('sound', G.sound); if (G.sound) tone(880, .08, 'triangle', .1); };
   $('#gfxT').onchange = e => { store.set('gfx', e.target.checked ? 'lite' : 'full'); location.reload(); };
-  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); if ($('#toBoard')) $('#toBoard').onclick = lbPage; $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
+  $('#start').onclick = () => store.get('tut', false) ? startGame() : startTutorial(); if ($('#toMp')) $('#toMp').onclick = () => mpMenu(); $('#toInf').onclick = () => { INF = true; startGame(); }; if ($('#toBoard')) $('#toBoard').onclick = () => lbPage(); $('#toAbout').onclick = () => about(title); $('#toExplore').onclick = explore;
 }
 function about(back) {
   const rings = [34, 58, 82, 106, 130, 154].map(r => `<rect x="${170 - r}" y="${100 - r}" width="${2 * r}" height="${2 * r}" rx="${Math.round(r * .32)}"/>`).join('');
@@ -1823,7 +1833,7 @@ function startGame() {
   endTutorial();
   ac(); closePanel(); try { window.focus(); } catch (e) {} input.keys.clear(); buildCity(); resetBalls(); updateCamera(0, true);
   G.t = DUR; G.lastSec = DUR + 1; G.mode = 'count'; G.ended = 0; G.dead = null; G.prevR = undefined; G.pGrow = 0; G.rivalsEaten = 0; G.quizM = 0; G.path = []; G.pathT = 0; endCineCleanup(); G.slow = 0; G.seek = null; seek.on = false; seek.ended = 0; G.tapNudge = 0; wallTip = false; collNew = 0; G.phewAt = -9; callEl.hidden = true; hudKey = ''; comboEl.hidden = true; endFever(); $('#tags').hidden = false; hud(); $('#hud').classList.remove('off');
-  G.fevers = 0; G.bites = 0; G.rage = 0; G.counters = 0; G.rageAt = 0; G.missM = 0; missPick(); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
+  G.fevers = 0; G.bites = 0; G.rage = 0; G.counters = 0; G.rageAt = 0; G.missM = 0; missPick(); if (INF) infStart(); rageUI(); { const mb = $('#missBar'); if (mb) mb.hidden = true; }
   const c = $('#count'); let n = 3;
   const tick = () => {
     if (G.mode !== 'count') { c.hidden = true; return; }
@@ -2158,7 +2168,7 @@ tutEl.querySelector('.go').onclick = () => { const st = tut.steps[tut.step]; if 
 function pause() {
   if (MP.on) { mpMenuInGame(); return; }
   if (G.mode !== 'play') return; G.mode = 'pause'; input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; jid = null;
-  panel(`<div class="kicker">TẠM DỪNG</div><h2>Cache đang nghỉ</h2><p>Cỡ hiện tại <b>${fmtM(B.rT)}</b> · còn <b>${Math.ceil(G.t)} giây</b>.</p>
+  panel(`<div class="kicker">TẠM DỪNG</div><h2>Cache đang nghỉ</h2><p>Cỡ hiện tại <b>${fmtM(B.rT)}</b> · ${INF ? `đã trụ <b>${infFmt(infT())}</b>, đợt ${G.infW}` : `còn <b>${Math.ceil(G.t)} giây</b>`}.</p>
     <label class="tog"><span>Âm thanh</span><input type="checkbox" id="sndT" ${G.sound ? 'checked' : ''}><i></i></label>
     ${DESK ? '' : `<div class="ctl"><span>Điều khiển</span><div class="seg"><button id="ctlP" class="${CTL === 'tap' ? 'on' : ''}">Chạm để đi</button><button id="ctlS" class="${CTL === 'stick' ? 'on' : ''}">Cần gạt</button></div></div>`}
     <button class="go" id="resume">Tiếp tục</button>${G.tut ? '' : '<button class="link" id="tutAgain">Xem lại hướng dẫn</button>'}<div class="row2"><button class="go alt" id="restart">Chơi lại</button><button class="go alt" id="home">Màn chính</button></div>`);
@@ -2174,6 +2184,7 @@ function endGame() {
   document.body.classList.remove('danger'); G.dangerOn = false;
   G.mode = 'end'; G.ended = G.clock; sfx.end(); $('#dashBtn').hidden = true; comboEl.hidden = true; endFever(); buzz([30, 60, 30]); store.set('seen', true);
   input.active = false; input.x = input.y = 0; joy.hidden = true; tapDot.hidden = true; $('#hint').hidden = true;
+  if (INF) { infEnd(); return; }
   if (G.dead) toast('BỊ NUỐT', `${G.dead.name} đã nuốt chửng Cache ${fmtM(B.rT)} của bạn`, 'lvl');
   else toast('HẾT GIỜ', 'Cache của bạn dài ' + fmtM(B.rT), 'lvl');
   setTimeout(G.dead ? results : quiz, G.dead ? 1900 : 1500);

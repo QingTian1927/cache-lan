@@ -15,7 +15,7 @@ head = (ROOT / 'src/head.html').read_text(encoding='utf8')
 body = (ROOT / 'src/body.html').read_text(encoding='utf8')
 js = ''.join((ROOT / 'src' / f).read_text(encoding='utf8') for f in ('sim.js', 'game.js'))
 qr = (ROOT / 'src/vendor/qrcode.min.js').read_text(encoding='utf8')   # QR code for the share card (MIT)
-js = js.replace('/*MP*/', (ROOT / 'src/mp.js').read_text(encoding='utf8') + '\n' + (ROOT / 'src/board.js').read_text(encoding='utf8'))   # multiplayer (client side) and the leaderboard
+js = js.replace('/*MP*/', (ROOT / 'src/mp.js').read_text(encoding='utf8') + '\n' + (ROOT / 'src/board.js').read_text(encoding='utf8') + '\n' + (ROOT / 'src/inf.js').read_text(encoding='utf8'))   # multiplayer (client side), the leaderboard and the endless mode
 js = js.replace('{{LOCK}}', brand['lock']).replace('{{KEYS}}', brand['keys']).replace('{{KEYSW}}', brand['keysw'])
 TOP = '<!doctype html>\n<html lang="vi">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
 page = TOP + head + '\n</head>\n<body>\n' + body + '<script>\n' + qr + '\n</script>\n<script>\n' + js + '</script>\n</body>\n</html>\n'

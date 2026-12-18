@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(2600); r = ev("rivals.map(r => [r.tag.querySelector('.mk path, .mk circle')?.outerHTML.length || 0, r.tag.querySelector('span').textContent])")
     check('off screen: its own shape and word for run, beware and food', [x[1] for x in r] == ['CHẠY!', 'NÉ!', 'ĂN', '7,5'] and len({x[0] for x in r}) == 4, r)
     ev("__at = [[4, 7], [-5, 3], [-3, -6], [8, -5]]"); pg.wait_for_timeout(500); r = ev("rivals.map(r => r.tag.textContent)"); g = ev("RINGS.map(m => m.visible)")
-    check('in sight: word, name and a ring on the ground', r[0].startswith('CHẠY!') and r[2].startswith('ĂN ĐƯỢC') and g == [True, True, True, False] and not errs, (r, g, errs)); pg.close()
+    check('in sight: word, name and a ring on the ground', r[0].startswith('CHẠY!') and r[2].startswith('ĂN ĐƯỢC') and g[:4] == [True, True, True, False] and not any(g[4:]) and not errs, (r, g, errs)); pg.close()
     pg, ev, errs = game(1280, 800); pg.wait_for_timeout(300); check('a computer keeps the full HUD', ev("!PH && !document.body.classList.contains('ph') && getComputedStyle($('#tierTxt')).display !== 'none'") and not errs, errs)
     b.close()
 print('\n' + ('all passed' if not fails else 'FAILED: ' + ', '.join(fails))); sys.exit(1 if fails else 0)

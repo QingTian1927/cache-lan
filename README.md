@@ -11,6 +11,7 @@ Minigame 3D chơi trên điện thoại, làm cho gian Đội Core Service tại
 ## Mục lục
 
 - [Cách chơi](#cách-chơi)
+- [Cache Invalidation](#cache-invalidation)
 - [Chơi cùng bạn bè](#chơi-cùng-bạn-bè)
 - [Bảng xếp hạng](#bảng-xếp-hạng)
 - [Các Cache đối thủ](#các-cache-đối-thủ)
@@ -54,6 +55,16 @@ Chơi hết một ván 60 giây (không bị nuốt) là mở khoá vĩnh viễn
 - **Chạm vào một đồ vật** để xem tên và biết nó đã có trong bộ sưu tập (từ các ván chơi thật) hay chưa.
 - Thoát ra màn chính thì thành phố được dựng lại, ván chơi tiếp theo y như bình thường.
 
+## Cache Invalidation
+
+Chế độ nâng cao, chơi một mình, vô tận (`src/inf.js`). Mở sau khi chơi xong 1 ván thường.
+
+- **TTL:** bóng bắt đầu 2,5 m và teo dần, phải ăn liên tục. Teo về 1,5 m (cỡ lúc mới sinh) là bị xoá, hết ván. Bị nuốt cũng hết ván. HUD hiện thời gian đã trụ, đợt, và TTL còn lại.
+- **Đợt:** mỗi 20 giây một đợt mới: teo nhanh hơn, bot nhanh hơn (tối đa +16 %), thành phố mọc lại chậm hơn. Teo nhanh theo cỡ nên không ăn hết được thành phố.
+- **Bot thêm:** Cache Cam (đợt 2) và Cache Nâu (đợt 7) săn theo bầy, đón đầu chỗ bạn sắp tới, hai con thì vây hai bên, chỉ cắn. Cache Ngọc (đợt 3) giành món ngay trước mặt bạn và cắn trộm. Cache Than (đợt 6) săn và nuốt được bạn. Ở chế độ này Cache Tím chỉ cắn, không nuốt.
+- **Điểm:** số giây trụ được; có bảng xếp hạng riêng (tab "Cache Invalidation" ở màn Bảng xếp hạng), chung tên với bảng 60 giây.
+- Bot chơi thử (né cẩn thận) trụ trung vị khoảng 2:20; bot không né khoảng 1:50.
+
 ## Chơi cùng bạn bè
 
 Nút "Chơi cùng bạn bè" ở màn chính. Tối đa 4 người chung một thành phố, ván 2 phút, ghế trống do máy chơi.
@@ -96,13 +107,13 @@ Trong bản trên claude.ai không có nút này, vì ở đó không được n
 
 ## Bảng xếp hạng
 
-Một bảng global cho chế độ chơi một mình, mỗi người giữ ván tốt nhất. Ván bị nuốt không tính. Bằng điểm thì ai đạt trước đứng trên.
+Hai bảng global cho chế độ chơi một mình (60 giây, và Cache Invalidation tính theo giây trụ được), mỗi người giữ ván tốt nhất. Ván bị nuốt không tính. Bằng điểm thì ai đạt trước đứng trên.
 
 - Game chỉ gửi điểm sau khi người chơi tự nhập tên và bấm "Lên bảng". Từ đó kỷ lục mới tự gửi; mất mạng thì lần mở game sau gửi lại.
 - Không trùng tên: tên đã có người dùng thì phải chọn tên khác (không phân biệt hoa thường và dấu cách). Game không có đăng nhập, mỗi trình duyệt tính là một người.
 - Người chơi đổi tên hoặc tự xoá mình khỏi bảng được ở màn Bảng xếp hạng.
 - Dữ liệu nằm trên Supabase. Cài đặt: dán cả file `db/leaderboard.sql` vào **SQL Editor** rồi bấm **Run**. Địa chỉ và khoá công khai nằm đầu `src/board.js`.
-- Xoá tên xấu hoặc điểm gian lận: **Table Editor → scores** trên Supabase, xoá dòng đó.
+- Xoá tên xấu hoặc điểm gian lận: **Table Editor → scores** (hoặc **endless**) trên Supabase, xoá dòng đó.
 - Điểm do máy người chơi gửi lên nên người rành kỹ thuật có thể gửi điểm giả (database chỉ chặn trên 60 m). Đừng trao quà giá trị theo bảng này.
 - Project Supabase miễn phí tự tạm dừng nếu khoảng một tuần không ai dùng; vào dashboard bấm **Restore** để mở lại.
 - Chỉ chạy trên `cache-lan.onrender.com`. Chạy trên máy mình hay trong bản claude.ai thì không có.
@@ -241,6 +252,7 @@ python3 tests/mp.py                # server thật, mạng trễ giả lập, ha
 node tests/cup.js                  # luật giải đấu, từ 2 tới 56 người
 python3 tests/cup.py               # giải đấu trên hai điện thoại và bốn máy giả
 python3 tests/board.py             # bảng xếp hạng, với Supabase giả lập
+python3 tests/inf.py               # Cache Invalidation: TTL, đợt, bot, kết quả, chơi lại, bảng xếp hạng riêng
 python3 tests/phone.py             # HUD gọn trên điện thoại dọc: không tràn, không chạm nhau, mỗi lúc một thông báo
 python3 tests/results.py           # màn kết quả: máy quay danh hiệu chỉ hiện ở ván đầu
 node tests/load.js 52              # đo tải (xem đầu file); "node tests/load.js cup 50" đấu trọn một giải
@@ -301,6 +313,7 @@ src/
   game.js               game một người chơi: model, vật lý, AI, giao diện
   mp.js                 chơi nhiều người, phía điện thoại
   board.js              bảng xếp hạng
+  inf.js                chế độ Cache Invalidation
 db/leaderboard.sql      bảng và hàm trên Supabase cho bảng xếp hạng
 server/                 server phòng chơi nhiều người (Node + ws)
 assets/brand.json       logo và hình nhận diện (ảnh base64), chèn vào lúc build
