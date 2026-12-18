@@ -2687,6 +2687,7 @@ function tagFill(tag, lv, edge, name, size) {   // phones
 }
 // a ring on the ground round each rival in sight, in the colour of its level; the ones to run from throb
 const RINGS = Array.from({length: 8}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(1.18, 1.5, 40), new THREE.MeshBasicMaterial({transparent: true, depthWrite: false})); m.rotation.x = -Math.PI / 2; m.visible = false; world.add(m); return m; });
+const ringsOff = () => RINGS.forEach(m => m.visible = false);   // (they are only updated in a game: leaving one from the pause menu must not leave them on the map)
 const ringCol = Object.fromEntries(Object.entries(LEVEL).filter(([, v]) => v[3]).map(([k, v]) => [k, lin(v[3])]));
 function groundRing(i, rv, lv) {
   const m = RINGS[i]; if (!m) return; m.visible = !!rv && lv !== 'even' && rv.ballG.visible && (G.mode === 'play' || G.mode === 'pause'); if (!m.visible) return;
@@ -2874,6 +2875,7 @@ const INF_EM = '<svg class="infEm" viewBox="0 0 48 48" aria-hidden="true"><path 
   + '<path class="fl" fill="#fffaf0" d="M24 17.6 24.8 23.2 30.4 24 24.8 24.8 24 30.4 23.2 24.8 17.6 24 23.2 23.2Z"/></g></svg>';
 const fmtBig = m => m.toLocaleString('vi-VN', {maximumFractionDigits: 1});
 function title() {
+  ringsOff();
   { const r = $('#rage'); if (r) r.hidden = true; $('#dashBtn').classList.remove('cayOn'); }
   { const mb = $('#missBar'); if (mb) mb.hidden = true; document.body.classList.remove('hasMiss'); }
   G.mode = 'title'; INF = false; document.body.classList.remove('ttlLow'); $('#hud').classList.add('off'); $('#hint').hidden = true; $('#tags').hidden = true; $('#dashBtn').hidden = true; comboEl.hidden = true; endFever();
@@ -3350,7 +3352,7 @@ const exPitch = d => .62 + (1.15 - .62) * Math.min(1, Math.max(0, (d - 6) / 120)
 const EX_DMIN = 5, EX_DMAX = LITE ? 140 : 230, EX_ROAM = IN + 30;
 function explore() {
   if (!store.get('explore', false)) return;
-  closePanel(); G.mode = 'explore'; EX.on = true; document.body.classList.add('explore');
+  closePanel(); ringsOff(); G.mode = 'explore'; EX.on = true; document.body.classList.add('explore');
   B.ballG.visible = false; B.blob.visible = false; B.x = B.z = 1e4;                     // out of everyone's way: nobody runs from it
   rivals.forEach(rv => { rv.ballG.visible = false; rv.blob.visible = false; if (rv.tag) rv.tag.hidden = true; });
   if (TERR) TERR.receiveShadow = false; sun.shadow.bias = -.0015;

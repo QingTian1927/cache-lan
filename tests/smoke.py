@@ -59,6 +59,11 @@ with sync_playwright() as p:
     pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     check('lite mode', ev(pg, 'LITE') and ev(pg, 'G.mode') == 'play' and not errs); pg.close()
 
+    # 7b. the rival rings: quitting from the pause menu must not leave them on the map (they showed up in explore)
+    pg, errs = page(); ev(pg, "store.set('seen', true); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000); ev(pg, "rivals[0].x = B.x + 3; rivals[0].z = B.z; rivals[0].rT = rivals[0].r = B.r * 2"); pg.wait_for_timeout(400)
+    r0 = ev(pg, "RINGS.filter(m => m.visible).length"); ev(pg, "G.mode = 'pause'; store.set('explore', true); title()"); pg.wait_for_timeout(300)
+    r1 = ev(pg, "RINGS.filter(m => m.visible).length"); ev(pg, "explore()"); pg.wait_for_timeout(300); r2 = ev(pg, "RINGS.filter(m => m.visible).length")
+    check('rings gone after quitting', r0 > 0 and r1 == 0 and r2 == 0 and not errs, (r0, r1, r2)); pg.close()
     # 7a. explore mode: locked until a game is finished; free camera; leaving it gives back a normal game
     pg, errs = page(); r0 = ev(pg, "[!!document.querySelector('#toExplore.locked'), store.get('explore', false)]")
     ev(pg, "store.set('explore', true); title()"); pg.wait_for_timeout(400); pg.click('#toExplore'); pg.wait_for_timeout(1200)
