@@ -23,6 +23,7 @@ const infRegrow = () => Math.max(.35, 1 - .07 * (G.infW - 1));               // 
 const infRest = () => Math.max(2.5, 7 - G.infW * .4);                         // hunters rest less after a chase or a bite
 
 function infStart() {
+  infClear();
   B.rT = B.r = INF_R0; G.infW = 1; G.infSpd = 1; G.infLowAt = -99; G.infEvict = false; G.infPeak = INF_R0;
   MS.deal = []; MS.list = [];
 }
@@ -41,7 +42,7 @@ function infTick(dt) {
   }
   // the TTL runs out: you shrink, a little faster every wave
   if (t > INF_GRACE) B.rT = Math.max(INF_MIN * .98, B.rT * (1 - infDecay() * dt));
-  G.infPeak = Math.max(G.infPeak, B.rT);
+  G.infPeak = Math.max(G.infPeak, B.rT); infEvict(dt);
   if (B.rT <= INF_MIN) { G.infEvict = true; endGame(); return; }
   const ttl = infTTL(); document.body.classList.toggle('ttlLow', ttl < 6);
   if (ttl < 6 && G.clock - G.infLowAt > 9) { G.infLowAt = G.clock; callout('SẮP HẾT HẠN!', 'gold', true); buzz(30); }
@@ -116,7 +117,22 @@ function infHud() {
   $('#tmRing').setAttribute('stroke-dashoffset', (88 * (1 - (t % INF_WAVE) / INF_WAVE)).toFixed(1));
   $('#tm').classList.remove('hurry'); { const tw = $('#tmW'); tw.hidden = false; tw.textContent = 'Đợt ' + (G.infW || 1); }
   $('#szTxt').textContent = PH && ttl < 10 ? `còn ${Math.ceil(ttl)}s` : fmtM(B.rT);   // (a phone has no room for the line below: the size gives way to the TTL when it runs low)
-  $('#tierTxt').textContent = `Đợt ${G.infW || 1} · TTL ${ttl > 60 ? '60+' : Math.ceil(ttl)} giây`;
+  $('#tierTxt').textContent = `TTL ${ttl > 60 ? '60+' : Math.ceil(ttl)} giây`;   // (the wave is next to the time)
   $('#szBar').style.width = Math.min(100, ttl / 30 * 100).toFixed(0) + '%';
   $('#sz').classList.toggle('low', ttl < 6);
 }
+// as you shrink, what you rolled up when you were big no longer fits: it comes loose and fades away (evicted), a few
+// pieces at a time, so the ball always looks its size
+const infGone = [];
+function infEvict(dt) {
+  for (let i = infGone.length - 1; i >= 0; i--) { const g = infGone[i]; g.t += dt / .45; g.m.position.y -= dt * (1 + g.t * 3); g.m.scale.setScalar(g.sc * Math.max(0, 1 - g.t)); if (g.t >= 1) { world.remove(g.m); infGone.splice(i, 1); } }
+  G.infEv = (G.infEv || 0) - dt; if (G.infEv > 0) return; G.infEv = .2;
+  const busy = new Set(B.tweens.map(tw => tw.m)), r = B.r; let n = 0;
+  for (let i = B.items.length - 1; i >= 0 && n < 3; i--) {
+    const it = B.items[i]; if (busy.has(it.m) || (it.s <= r * .8 && it.m.position.length() <= r * 1.3 + it.s * .5)) continue;
+    B.items.splice(i, 1); n++;
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(); it.m.getWorldPosition(p); it.m.getWorldQuaternion(q);
+    B.rollG.remove(it.m); it.m.position.copy(p); it.m.quaternion.copy(q); world.add(it.m); infGone.push({m: it.m, t: 0, sc: it.m.scale.x});
+  }
+}
+function infClear() { infGone.forEach(g => world.remove(g.m)); infGone.length = 0; }

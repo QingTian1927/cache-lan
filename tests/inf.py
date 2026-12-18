@@ -31,7 +31,8 @@ with sync_playwright() as p:
     r = ev("[INF, MS.list.length, !!document.querySelector('.deal'), +(B.rT * M_PER_R).toFixed(1), rivals.length, document.querySelector('#tmW').textContent]")
     check('starts: no missions, 2.5 m, 4 rivals, wave 1', r == [True, 0, False, 2.5, 4, 'Đợt 1'], r)
     ev("readInput = () => [0, 0]; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; rv.think = 999; rv.goal = {x: rv.x, z: rv.z}; })")   # (nobody around, nothing eaten)
-    m0 = ev('B.rT'); run(3); m1 = ev('B.rT'); run(5); m2 = ev('B.rT')
+    ev("window.__eat = eatObj; eatObj = () => {}")   # (nothing walks into the ball and gets eaten while we measure)
+    m0 = ev('B.rT'); run(3); m1 = ev('B.rT'); run(5); m2 = ev('B.rT'); ev("eatObj = window.__eat")
     check('no shrinking in the first seconds, then the TTL runs', m1 == m0 and m2 < m1 * .99, (m0, m1, m2))
     ev("G.t = DUR - 19.9"); run(.3); r = ev("[G.infW, rivals.map(rv => rv.name).includes('Cache Cam'), $('#toastBox').textContent]")
     check('wave 2: a hunter joins, and you are told', r[0] == 2 and r[1] and 'ĐỢT 2' in r[2] and 'Cache Cam' in r[2], r)
@@ -47,11 +48,15 @@ with sync_playwright() as p:
     q = ev("(() => { let mx = 0; for (let k = 0; k < 30 * 25; k++) { if (window.__wantDash) { window.__wantDash = false; dash(); } update(1 / 30); for (const rv of rivals) if (rv.pers === 'hunter' && rv.k === 4 || rv.pers === 'tease') mx = Math.max(mx, rv.r / B.r); if (G.mode !== 'play') break; } return +mx.toFixed(2); })()")
     check('biters (Cam, Tím) stay biters', q < SWALLOW if (SWALLOW := 1.6) else False, q)
 
+    # shrinking: what was rolled up when the ball was big falls off, so it always looks its size
+    ev("(() => { B.inv = 99; B.rT = B.r = 3; for (let k = 0; k < 14; k++) { const kd = KIND_LIST.filter(x => x.s > 1 && x.s < 2.2)[k % 3], m = new THREE.Mesh(kd.geo, MAT); m.position.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(2.6); B.rollG.add(m); B.items.push({m, s: kd.s, label: kd.label, cat: kd.cat, h: kd.h}); } G.mode = 'play'; B.rT = .8; readInput = () => [0, 0]; window.__eat = eatObj; window.__deb = eatDebris; eatObj = eatDebris = () => {}; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; rv.think = 99; }); })()"); run(6); ev("eatObj = window.__eat; eatDebris = window.__deb")
+    r = ev("[B.items.filter(it => it.s > B.r * .8).length, +(B.r).toFixed(2), G.mode]")
+    check('shrunk: the big things it carried came off', r[0] == 0 and r[1] < 1, r)
     # run out of TTL: the run ends, the results come quickly, the best time is kept
     ev("closePanel(); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000)
-    ev("readInput = () => [0, 0]; G.t = DUR - 83; B.rT = R0 * 1.01; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; })"); run(2)
+    ev("readInput = () => [0, 0]; window.__eat = eatObj; window.__deb = eatDebris; eatObj = eatDebris = () => {}; G.t = DUR - 83; B.rT = R0 * 1.01; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; })"); run(2)
     pg.wait_for_selector('.infHead', timeout=6000); r = ev("[document.querySelector('.infHead strong').textContent, document.querySelector('.infHead b').textContent, store.get('infBest', 0), !document.querySelector('.quiz')]")
-    check('evicted: results with the time and the wave, record kept', r[0] in ('1:23', '1:24', '1:25') and r[1] in ('Đợt 5',) and r[2] >= 83 and r[3], r); shot('i2-results')
+    check('evicted: results with the time and the wave, record kept', r[0] in ('1:23', '1:24', '1:25') and r[1] in ('Đợt 5',) and r[2] >= 83 and r[3], r); shot('i2-results'); ev("eatObj = window.__eat; eatDebris = window.__deb")
     check('results: asks for a name for the endless list', pg.is_visible('#lbForm'))
     pg.fill('#lbName', 'Dũng'); pg.click('#lbForm button'); pg.wait_for_selector('.lbHead'); t = pg.inner_text('.lbHead')
     sent = [c for c in calls if c[0] == 'submit_endless']; check('sent to the endless list: id, name, seconds, wave', sent and sent[-1][1]['p_name'] == 'Dũng' and sent[-1][1]['p_s'] >= 83 and sent[-1][1]['p_wave'] == 5, sent[-1][1] if sent else calls)
