@@ -59,6 +59,18 @@ with sync_playwright() as p:
     pg, errs = page(360, 740, '#lite'); pg.click('#start'); pg.wait_for_function("G.mode !== 'count' && !document.querySelector('.deal')", timeout=30000); pg.wait_for_timeout(300)
     check('lite mode', ev(pg, 'LITE') and ev(pg, 'G.mode') == 'play' and not errs); pg.close()
 
+    # 7c. Klein's bottle: swallowed, it slips out on the far side twice; the third time it stays and its mission is done
+    pg, errs = page(); ev(pg, "store.set('seen', true); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000)
+    ev(pg, """readInput = () => [0, 0]; rivals.forEach(rv => { rv.x = B.x + 60; rv.z = B.z + 60; rv.think = 99; });
+      MS.list = [{type: 'klein', n: 3, have: 0, done: false, fail: false, tier: 3, bonus: 1, icon: KINDS.klein, text: 'Chứa được lọ Klein', doneMsg: 'Lọ Klein đã ở lại!'}]; missBar();
+      window.__k = city.objs.find(o => o.k.id === 'klein' && o.alive); __k.x = B.x + B.r * .5; __k.z = B.z; hashMove(__k); setInst(__k);""")
+    pg.wait_for_timeout(300)   # the ball rolls into it by itself
+    r1 = ev(pg, "[__k.kn, __k.alive, +(Math.hypot(__k.x - B.x, __k.z - B.z) - B.r).toFixed(2), MS.list[0].have, B.items.some(it => it.label === KINDS.klein.label)]")
+    r0 = ev(pg, "B.rT"); ev(pg, "eatObj(B, __k)"); r2 = ev(pg, "[__k.kn, __k.alive, MS.list[0].have, MS.list[0].done]")
+    ev(pg, "eatObj(B, __k)"); r3 = ev(pg, "[__k.alive, MS.list[0].done, B.rT > " + str(r0) + ", B.items.some(it => it.label === KINDS.klein.label)]")
+    # a rival just eats one; so does a match (the server decides)
+    r4 = ev(pg, "(() => { const o = city.objs.find(o => o.k.id === 'klein' && o.alive && o !== __k); eatObj(rivals[0], o); return [o.alive, o.kn]; })()")
+    check('klein bottle slips out twice, stays the third time', r1[:2] == [1, True] and r1[2] > 0 and r1[3] == 1 and not r1[4] and r2 == [2, True, 2, False] and r3 == [False, True, True, True] and r4 == [False, 0] and not errs, (r1, r2, r3, r4)); pg.close()
     # 7b. the rival rings: quitting from the pause menu must not leave them on the map (they showed up in explore)
     pg, errs = page(); ev(pg, "store.set('seen', true); startGame()"); pg.wait_for_function("G.mode === 'play'", timeout=30000); ev(pg, "rivals[0].x = B.x + 3; rivals[0].z = B.z; rivals[0].rT = rivals[0].r = B.r * 2"); pg.wait_for_timeout(400)
     r0 = ev(pg, "RINGS.filter(m => m.visible).length"); ev(pg, "G.mode = 'pause'; store.set('explore', true); title()"); pg.wait_for_timeout(300)

@@ -136,7 +136,7 @@ kind('personY', 'Bạn áo vàng', 'bạn đi ké', .16, .56, personKit(P.yellow
 const VOICE = {
   memeMilkTea: ['Đừng làm đổ trân châu của tui!', 'Full topping đó nha!'], memeTiktok: ['Đang quay trend mà!', 'Cho lên xu hướng với!'], memeSleepy: ['Cho ngủ thêm 5 phút…', 'Zzz…'],
   memeShopping: ['Chốt đơn! Chốt đơn!', 'Freeship cho bạn nè!'], grandma: ['Cháu ơi chậm thôi!', 'Bà đi chợ mà!'],
-  catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Vừa sống vừa… meo!'],
+  catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Vừa sống vừa… meo!'], klein: ['Tớ không có bên trong đâu!', 'Đổ nước vào thì… chảy đi đâu?'],
   memeUncle: ['Uống trà đá không cháu?', 'Từ từ, bụng chú to lắm!'], memeDino: ['Graooo!', 'Khủng long cũng biết sợ!'], memeBanana: ['Chuối chưa chín đâu!', 'Đừng bóc tớ!'],
   memeSelfie: ['Khoan, cho chụp cái đã!', 'Góc này lên hình đẹp!'], memeGym: ['Tay to không sợ!', 'Để anh nâng thử xem!'], memeDeadline: ['Deadline dí sát rồi!', 'Sếp ơi em làm xong rồi!'], memeDab: ['Dab cái nhẹ!', 'Né đẹp chưa?'],
   dog: ['Gâu gâu!'], dogBlack: ['Gâu gâu!', 'Grừ…'], dogSpot: ['Gâu!'], dogCorgi: ['Gâu gâu!', 'Chân ngắn chạy không kịp!'], cat: ['Meo~', 'Méo!'], catBlack: ['Meo~'], catGrey: ['Méo!'],
@@ -455,6 +455,15 @@ kind('pigM', 'Heo đất MoMo khổng lồ', 'MoMo khổng lồ', 2.5, 5.3, () =
     }
   });
   return o; });
+// Klein's bottle: a glass bottle whose neck bends over and goes back in through its own side. It has no inside, so you can't
+// keep one: swallowed, it comes out the other side of the ball (twice; the third time it stays). Last in the list, so the
+// numbers the multiplayer server gives the other kinds stay the same
+{ const Tor = (R, t, arc, x, y, z, c, rz = 0) => { const g = new THREE.TorusGeometry(R, t, 6, LITE ? 8 : 12, arc); const p = part(g, c, [x, y, z], [0, 0, rz], [1, 1, 1]); g.dispose(); return p; };
+  const glass = '#8fe0e6', deep = '#3fb8c4';
+  kind('klein', 'Lọ của Klein', 'hội meme', .15, .5, () => [Sp(.12, .13, .12, 0, .13, 0, glass), Cyl(.055, .025, 0, .014, 0, deep, 10),
+    Cyl(.03, .09, 0, .275, 0, glass, 10, 0, 0, .08), Cyl(.03, .1, 0, .37, 0, glass, 8), Tor(.07, .027, Math.PI, -.07, .42, 0, glass), Cyl(.027, .22, -.14, .31, 0, glass, 8),
+    Tor(.045, .027, Math.PI / 2, -.095, .2, 0, glass, Math.PI), Ball(.03, .03, .03, -.098, .158, 0, deep),
+    Ball(.022, .05, .014, .085, .15, .07, '#ffffff'), Ball(.01, .03, .008, .022, .37, .02, '#ffffff'), Rb(.006, .05, .07, .122, .11, 0, '#ff7aa8', .004)]); }
 KINDS.walletM.landmark = KINDS.pigM.landmark = true;
 KINDS.primary.landmark = KINDS.momo.landmark = true;
 const KIND_LIST = Object.values(KINDS);
@@ -1011,10 +1020,26 @@ function grow(e, s, label, cat) {
   if (tier > B.tier) { B.tier = tier; levelUp(); }
 }
 function eatObj(e, o) {
+  if (o.k.id === 'klein' && e.isPlayer && !MP.on && (o.kn = (o.kn || 0) + 1) < 3) { kleinSlip(o); return; }
   o.alive = false; hideInst(o); if (!o.k.landmark) city.gone.push(o);   // remembered, so the city can grow it back later
   const k = o.k, m = new THREE.Mesh(k.geo, MAT); m.castShadow = !LITE && e.isPlayer; m.scale.setScalar(o.sc);
   stick(e, m, o.s, k.label, k.cat, new THREE.Vector3(o.x, o.y || 0, o.z), _wq.setFromAxisAngle(UPV, o.ry).clone(), k.h * o.sc, o.s >= .5);
   grow(e, o.s, k.label, k.cat); if (MP.on) mpAte(o);
+  if (k.id === 'klein') { o.kn = 0; if (e.isPlayer && !MP.on) kleinKept(); }   // (grown back later, it slips out again)
+}
+// a Klein bottle has no inside: it goes through the ball and pops out on the far side (a match leaves it alone: the server decides what is eaten)
+const KLEIN_SAY = ['Không có bên trong để chứa!', 'Lọ Klein tuột ra rồi!', 'Trong hay ngoài? Cả hai!', 'Chui vào… rồi chui ra!'];
+function kleinSlip(o) {
+  const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz) || 1, far = B.r + o.s + .5, lim = EDGE - .5;
+  o.x = Math.max(-lim, Math.min(lim, B.x - dx / d * far)); o.z = Math.max(-lim, Math.min(lim, B.z - dz / d * far)); hashMove(o);
+  o.alive = false; comeBack(o);
+  floatLabel(o.kn === 2 ? 'Lần nữa! Lọ lại tuột ra!' : pick(KLEIN_SAY), true, true); shoutAt(o.x, o.k.h * o.sc + .2, o.z, `${o.kn}/3`);
+  tone(660, .07, 'triangle', .05, 1.6); tone(990, .09, 'triangle', .05, .7, .07);
+  for (const q of MS.list) if (q.type === 'klein' && !q.done && o.kn > q.have) { q.have = o.kn; missPill(q, true); }
+}
+function kleinKept() {   // the third time: it stays
+  floatLabel('Đã chứa được lọ Klein!', true, true);
+  for (const q of MS.list) if (q.type === 'klein' && !q.done) missDone(q);
 }
 function eatDebris(e, d) {
   d.m.updateMatrixWorld(); const p = new THREE.Vector3(), q = new THREE.Quaternion(); d.m.getWorldPosition(p); d.m.getWorldQuaternion(q);
@@ -1919,7 +1944,7 @@ function missPick() {
   // a number of one particular thing
   // (easy ones only from the small stuff lying about everywhere; people and pets wander, so those are medium at best)
   const LITTER = ['đồ ăn vặt', 'đồ lặt vặt', 'cây cối'];
-  byLabel.forEach((ks, label) => { const k = ks[0], m = need(k), n = ks.length; if (!COLL_SET.has(label) || k.id === 'catQ') return;   // (the cat has a mission of its own)
+  byLabel.forEach((ks, label) => { const k = ks[0], m = need(k), n = ks.length; if (!COLL_SET.has(label) || k.id === 'catQ' || k.id === 'klein') return;   // (the cat and the bottle have missions of their own)
     if (m <= 1.6 && n >= 60 && LITTER.includes(k.cat)) pool[0].push({type: 'eat', label, n: Math.min(25, Math.floor(n * .35)), icon: k});
     else if (m > 1.6 && m <= 5.6 && n >= 10) pool[1].push({type: 'eat', label, n: Math.min(5, Math.floor(n * .5)), icon: k});
     else if (m > 5.6 && m <= 11 && n >= 6) pool[1].push({type: 'eat', label, n: Math.min(4, Math.floor(n * .5)), icon: k}); });   // big things: medium, not hard
@@ -1958,6 +1983,7 @@ function missPick() {
   if (best >= 20 && hi >= 0 && !MP.on && LANDS.every(([id]) => { const o = land(id); return o && o.alive; }) && Math.random() < .2)
     MS.deal[hi] = {type: 'lands', labels: LANDS.map(([id]) => KINDS[id].label), short: LANDS.map(([, n]) => n), got: [], n: 4, icon: KINDS.momo, tier: 3, cost: 2, bonus: 2.5, have: 0, done: false, fail: false, text: 'Nuốt trọn 4 biểu tượng MoMo', note: 'Toà MoMo, tháp Primary, heo đất, ví MoMo'};
   const cats = live.filter(o => o.k.id === 'catQ').length, has = (id, n = 1) => live.filter(o => o.k.id === id).length >= n, SP = [];
+  if (has('klein')) SP.push({type: 'klein', n: 3, icon: KINDS.klein, text: 'Chứa được lọ Klein', note: 'Lọ không có bên trong: nuốt một lọ 3 lần thì nó mới chịu ở lại', doneMsg: 'Lọ Klein đã ở lại!'});
   if (cats >= 4) SP.push({type: 'eat', label: KINDS.catQ.label, n: 3, icon: KINDS.catQ, quantum: true, text: 'Mở 3 hộp mèo của Schrödinger', note: 'Nuốt mấy con rồi? Mở hộp mới biết'});
   // the meme specials: one funny rule each, +1 m
   if ((byCat.get('thú cưng') || 0) >= 6) SP.push({type: 'vegan', n: 30, icon: KINDS.dogCorgi, text: 'Bạn của muôn loài', note: 'Không nuốt con thú cưng nào trong 30 giây đầu'});
@@ -2355,7 +2381,7 @@ const SAY = {
   memeDab: ['Dab cái nhẹ!', 'Ngầu chưa?', 'Năm 2016 gọi tui về.'], catQ: ['Meo… hay không meo?', 'Mở hộp ra mới biết!', 'Đừng quan sát tớ!'],
   dog: ['Gâu gâu!', 'Chơi ném bóng không?', 'Có bánh không?'], dogBlack: ['Gâu!', 'Tui canh nhà giỏi lắm.', 'Grừ… đùa thôi!'], dogSpot: ['Gâu gâu!', 'Đếm đốm giùm tui với.', 'Vẫy đuôi nè!'],
   dogCorgi: ['Chân ngắn mà chạy nhanh!', 'Mông tròn xinh không?', 'Gâu gâu!'], cat: ['Meo~', 'Vuốt ve đi, tớ cho phép.', 'Hộp đâu rồi?'], catBlack: ['Meo~', 'Mèo mun mà may mắn nha!', 'Đang rình chuột, suỵt!'],
-  catGrey: ['Méo!', 'Đang phơi nắng, đừng phiền.', 'Cá đâu?'], catLoaf: ['…', 'Tớ là ổ bánh mì.', 'Không nhúc nhích đâu.'], catBox: ['Hộp này của tớ!', 'Vừa khít luôn!'],
+  catGrey: ['Méo!', 'Đang phơi nắng, đừng phiền.', 'Cá đâu?'], catLoaf: ['…', 'Tớ là ổ bánh mì.', 'Không nhúc nhích đâu.'], catBox: ['Hộp này của tớ!', 'Vừa khít luôn!'], klein: ['Tớ không có bên trong, cũng chẳng có bên ngoài.', 'Rót nước vào tớ thử xem?', 'Nhà toán học thích tớ lắm!'],
   chick: ['Chiếp chiếp!', 'Mẹ ơi chờ con!'], chicken: ['Ò ó o!', 'Dậy đi làm thôi!', 'Cục ta cục tác!'], pigeon: ['Gù gù~', 'Có bánh mì vụn không?', 'Tớ đi đưa thư nè.'],
   rabbit: ['Có cà rốt không?', 'Tai tớ nghe hết đó!', 'Nhảy nhảy!'], pig: ['Ụt ịt!', 'Ăn xong lại ngủ.', 'Heo đất MoMo là họ hàng tớ!'], goat: ['Beee~', 'Cỏ chỗ này ngon ghê.'],
   cow: ['Bòooo~', 'Sữa tươi mỗi sáng nè!'], buffalo: ['Ummmo~', 'Trâu chậm uống nước đục.', 'Đi cày về rồi đây.']
